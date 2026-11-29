@@ -1,7 +1,7 @@
 "use client";
 import { BowlLoader } from "@/components/admin/BowlLoader";
 import { useState, useEffect, useMemo, Suspense } from "react";
-import { ArrowLeft, CheckCircle2, Search, Plus, Trash2, User, Activity } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Search, Plus, Trash2, User, Activity, AlertCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { endpoints } from "@/lib/apiService";
@@ -69,6 +69,7 @@ function NewOrderPageContent() {
   const [orderItems, setOrderItems] = useState<any[]>([]);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [isPaidNow, setIsPaidNow] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("UPI");
   const [paymentIntent, setPaymentIntent] = useState<string>("");
@@ -400,6 +401,7 @@ function NewOrderPageContent() {
   const handleCheckout = async () => {
     if (!selectedCustomer || orderItems.length === 0) return;
     setIsSubmitting(true);
+    setCheckoutError(null);
     
     const payloadItems = orderItems.map(item => {
       const totals = getItemLiveTotals(item);
@@ -438,8 +440,9 @@ function NewOrderPageContent() {
       if (data.success) {
         router.push("/admin/orders");
       }
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      setCheckoutError(e?.message || e?.detail || "Could not complete order checkout.");
       setIsSubmitting(false);
     }
   };
@@ -977,14 +980,22 @@ function NewOrderPageContent() {
                   )}
                 </div>
               </div>
-              <ProbaeButton 
-                onClick={initiateCheckout}
-                disabled={isSubmitting || isRecalculating || !!recalculationError || (orderType !== "PLAN" && (!paymentIntent || (paymentIntent === 'UPFRONT_PAYMENT' && !paymentMethod)))}
-                className="w-full md:w-auto md:!px-10 disabled:opacity-50"
-              >
-                {isSubmitting ? <BowlLoader className="w-5 h-5" /> : <CheckCircle2 className="w-5 h-5" />}
-                {orderType === "PLAN" ? "Approve Plan Order" : "Approve & Create Order"}
-              </ProbaeButton>
+              <div className="flex flex-col items-end gap-2 w-full md:w-auto">
+                {checkoutError && (
+                  <div className="w-full md:max-w-md rounded-xl bg-red-500/15 border border-red-500/40 px-3.5 py-2 text-xs font-semibold text-red-200 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                    <span>{checkoutError}</span>
+                  </div>
+                )}
+                <ProbaeButton 
+                  onClick={initiateCheckout}
+                  disabled={isSubmitting || isRecalculating || !!recalculationError || (orderType !== "PLAN" && (!paymentIntent || (paymentIntent === 'UPFRONT_PAYMENT' && !paymentMethod)))}
+                  className="w-full md:w-auto md:!px-10 disabled:opacity-50"
+                >
+                  {isSubmitting ? <BowlLoader className="w-5 h-5" /> : <CheckCircle2 className="w-5 h-5" />}
+                  {orderType === "PLAN" ? "Approve Plan Order" : "Approve & Create Order"}
+                </ProbaeButton>
+              </div>
             </div>
           </div>
         )}
