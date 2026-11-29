@@ -23,7 +23,12 @@ export default function SettingsPage() {
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
 
   // System Configurations state
-  const [systemSettings, setSystemSettings] = useState({ R2_BASE_URL: "", AUTO_ASSIGN_DRIVERS: "false", KITCHEN_OFF: "false" });
+  const [systemSettings, setSystemSettings] = useState({
+    R2_BASE_URL: "",
+    AUTO_ASSIGN_DRIVERS: "false",
+    KITCHEN_OFF: "false",
+    VALIDATE_CHECKOUT_STOCK: "true",
+  });
   const [sysSaveStatus, setSysSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
 
   // Delivery pricing config state
@@ -67,6 +72,7 @@ export default function SettingsPage() {
             R2_BASE_URL: data.R2_BASE_URL || "",
             AUTO_ASSIGN_DRIVERS: data.AUTO_ASSIGN_DRIVERS || "false",
             KITCHEN_OFF: data.KITCHEN_OFF || "false",
+            VALIDATE_CHECKOUT_STOCK: data.VALIDATE_CHECKOUT_STOCK ?? "true",
           });
         }
         setDeliveryConfig({
@@ -102,6 +108,7 @@ export default function SettingsPage() {
         R2_BASE_URL: systemSettings.R2_BASE_URL,
         AUTO_ASSIGN_DRIVERS: systemSettings.AUTO_ASSIGN_DRIVERS,
         KITCHEN_OFF: systemSettings.KITCHEN_OFF,
+        VALIDATE_CHECKOUT_STOCK: systemSettings.VALIDATE_CHECKOUT_STOCK,
       });
       await invalidateSettings();
       setSysSaveStatus("saved");
@@ -272,6 +279,37 @@ export default function SettingsPage() {
                         {systemSettings.KITCHEN_OFF === "true" ? "Daily plan orders won't be auto-created" : "Automated daily orders generate as scheduled"}
                       </span>
                     </div>
+                  </button>
+                </div>
+
+                <div className="pt-4 mt-2 border-t border-neutral-100">
+                  <label className="block text-sm font-semibold text-neutral-800 mb-1">
+                    Order Checkout Stock Validation
+                  </label>
+                  <p className="text-xs text-neutral-500 mb-3">
+                    When enabled, admin order creation validates and reserves raw material and packaging component stock before checkout. Turn off to bypass component availability checks.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSystemSettings({
+                        ...systemSettings,
+                        VALIDATE_CHECKOUT_STOCK:
+                          systemSettings.VALIDATE_CHECKOUT_STOCK === "true" ? "false" : "true",
+                      })
+                    }
+                    className="flex items-center gap-3 bg-neutral-50 px-4 py-3 rounded-xl border border-neutral-200 hover:bg-neutral-100 transition-colors w-full max-w-sm"
+                  >
+                    {systemSettings.VALIDATE_CHECKOUT_STOCK === "true" ? (
+                      <ToggleRight className="w-6 h-6 text-violet-600" />
+                    ) : (
+                      <ToggleLeft className="w-6 h-6 text-neutral-400" />
+                    )}
+                    <span className="text-sm font-bold text-neutral-700">
+                      {systemSettings.VALIDATE_CHECKOUT_STOCK === "true"
+                        ? "Enabled (Validate Component Stock)"
+                        : "Disabled (Skip Stock Validation)"}
+                    </span>
                   </button>
                 </div>
               </div>
