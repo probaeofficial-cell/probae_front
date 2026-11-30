@@ -31,6 +31,20 @@ export const createExpensesApi = (api: ApiClient) => (
       if (params.recorded_by) q.append('recorded_by', params.recorded_by);
       return api.get(`/expenses?${q.toString()}`);
     },
+    exportExcel: (params: { month?: string, category_ulid?: string, search?: string, date_from?: string, date_to?: string, min_amount?: number, max_amount?: number, sent_from?: string, recorded_by?: string }) => {
+      const q = new URLSearchParams();
+      q.append('format', 'xlsx');
+      if (params.month) q.append('month', params.month);
+      if (params.category_ulid) q.append('category_ulid', params.category_ulid);
+      if (params.search) q.append('search', params.search);
+      if (params.date_from) q.append('date_from', params.date_from);
+      if (params.date_to) q.append('date_to', params.date_to);
+      if (params.min_amount !== undefined) q.append('min_amount', params.min_amount.toString());
+      if (params.max_amount !== undefined) q.append('max_amount', params.max_amount.toString());
+      if (params.sent_from) q.append('sent_from', params.sent_from);
+      if (params.recorded_by) q.append('recorded_by', params.recorded_by);
+      return api.get<Blob>(`/expenses/export?${q.toString()}`, { responseType: "blob" });
+    },
     create: (payload: any) => api.post('/expenses', payload),
     bulkCreate: (payload: any) => api.post('/expenses/bulk', payload),
     update: (ulid: string, payload: any) => api.put(`/expenses/${ulid}`, payload),

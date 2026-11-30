@@ -2,7 +2,7 @@
 
 import { BowlLoader } from "@/components/admin/BowlLoader";
 import { useState, useEffect, useCallback } from "react";
-import { Plus, Trash2, Pencil, Calendar, Filter } from "lucide-react";
+import { Plus, Trash2, Pencil, Calendar, Filter, Download } from "lucide-react";
 import { Header } from "@/components/admin/Header";
 import { Breadcrumbs } from "@/components/admin/Breadcrumbs";
 import { ProbaeButton } from "@/components/admin/ProbaeButton";
@@ -12,6 +12,7 @@ import { BulkExpenseModal } from "@/components/admin/BulkExpenseModal";
 import { FileSpreadsheet } from "lucide-react";
 import { ConfirmationModal } from "@/components/ConfirmationModal";
 import { EMPTY_EXPENSE_FILTERS, ExpenseFilters, ExpenseFiltersModal } from "@/components/admin/ExpenseFiltersModal";
+import { ExportExpensesModal } from "@/components/admin/ExportExpensesModal";
 import { useAuth } from "@/lib/AuthContext";
 import { PERMISSIONS } from "@/lib/permissions";
 
@@ -40,6 +41,7 @@ export default function ExpenseLogsPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
+  const [isExportOpen, setIsExportOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [paymentRecipients, setPaymentRecipients] = useState<string[]>([]);
   const [formData, setFormData] = useState({ category_ulid: "", amount: "", expense_date: new Date().toISOString().slice(0, 10), notes: "", sent_from: "" });
@@ -150,6 +152,9 @@ export default function ExpenseLogsPage() {
               <ProbaeButton onClick={() => setIsFiltersOpen(true)} className="!w-auto flex items-center justify-center gap-2 h-[48px] !bg-white !text-neutral-700 border border-neutral-200 hover:!bg-neutral-50 whitespace-nowrap px-4">
                 <Filter className="w-4 h-4 shrink-0" /> Filters
                 {activeFilterCount > 0 && <span className="rounded-full bg-[#6A0FAD] px-2 py-0.5 text-xs font-black text-white">{activeFilterCount}</span>}
+              </ProbaeButton>
+              <ProbaeButton onClick={() => setIsExportOpen(true)} className="!w-auto flex items-center justify-center gap-2 h-[48px] !bg-emerald-600 !text-white hover:!bg-emerald-700 border-none whitespace-nowrap px-4">
+                <Download className="w-4 h-4 shrink-0" /> Download Excel
               </ProbaeButton>
               {canCreateExpenses && <ProbaeButton onClick={() => setIsBulkModalOpen(true)} className="!w-auto flex items-center justify-center gap-2 h-[48px] !bg-neutral-800 !text-white hover:!bg-neutral-900 border-none whitespace-nowrap px-4">
                 <FileSpreadsheet className="w-4 h-4 shrink-0" /> Bulk Upload
@@ -334,6 +339,13 @@ export default function ExpenseLogsPage() {
         message="Are you sure you want to delete this expense log? This action cannot be undone."
         type="delete"
         confirmText="Delete"
+      />
+
+      <ExportExpensesModal
+        isOpen={isExportOpen}
+        onClose={() => setIsExportOpen(false)}
+        initialFilters={filters}
+        paymentRecipients={paymentRecipients}
       />
       </div>
     </div>
