@@ -2,15 +2,16 @@
 
 import { useState, useEffect } from "react";
 import Image from "next/image";
-import { useRouter, usePathname } from "next/navigation";
-import { ChevronsLeft, ChevronsRight, ChevronDown, ChevronUp } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { ChevronsLeft, ChevronsRight, ChevronDown, Loader2 } from "lucide-react";
 import { canAccessMenuItem, MAIN_MENU, BOTTOM_MENU } from "@/lib/sidebarConfig";
 import { useAuth } from "@/lib/AuthContext";
 import { useLowStockCountQuery } from "@/lib/queryHooks";
 
 export function Sidebar() {
-  const router = useRouter();
   const pathname = usePathname();
+  const [pendingPath, setPendingPath] = useState<string | null>(null);
   const { user, hasPermission } = useAuth();
   const { data: lowStockData } = useLowStockCountQuery();
   
@@ -43,10 +44,18 @@ export function Sidebar() {
     };
   }, []);
   
-  // Close mobile sidebar on route change
+  // Close mobile sidebar and clear pending indicator on route change
   useEffect(() => {
     setMobileOpen(false);
+    setPendingPath(null);
   }, [pathname]);
+
+  const handleNavClick = (targetPath: string) => {
+    if (pathname !== targetPath) {
+      setPendingPath(targetPath);
+    }
+    setMobileOpen(false);
+  };
 
 
   // Auto-open menus that contain the current path
@@ -196,51 +205,88 @@ export function Sidebar() {
                   )
                 : false;
 
+              const isPending = !!(item.path && pendingPath === item.path);
+
               return (
                 <li key={menuKey} className="relative group">
-                  <button
-                    type="button"
-                    title={collapsed ? item.label : undefined}
-                    onClick={() => {
-                      if (hasSub) {
-                        setOpenMenus((prev) => ({ ...prev, [menuKey]: !prev[menuKey] }));
-                      } else if (item.path) {
-                        router.push(item.path);
-                      }
-                    }}
-                    className={`flex items-center transition-colors ${
-                      collapsed
-                        ? "w-10 h-10 justify-center mx-auto rounded-xl p-0"
-                        : "w-full justify-between px-3 py-2.5 rounded-xl"
-                    } ${
-                      isItemActive
-                        ? "bg-[#6A0FAD] text-white font-semibold"
-                        : "text-neutral-400 hover:bg-[#2a2a2a] hover:text-white"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="flex items-center justify-center">
-                        <Icon className="w-[18px] h-[18px]" />
+                  {hasSub || !item.path ? (
+                    <button
+                      type="button"
+                      title={collapsed ? item.label : undefined}
+                      onClick={() => {
+                        if (hasSub) {
+                          setOpenMenus((prev) => ({ ...prev, [menuKey]: !prev[menuKey] }));
+                        }
+                      }}
+                      className={`flex items-center transition-colors cursor-pointer ${
+                        collapsed
+                          ? "w-10 h-10 justify-center mx-auto rounded-xl p-0"
+                          : "w-full justify-between px-3 py-2.5 rounded-xl"
+                      } ${
+                        isItemActive
+                          ? "bg-[#6A0FAD] text-white font-semibold"
+                          : "text-neutral-400 hover:bg-[#2a2a2a] hover:text-white"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="flex items-center justify-center">
+                          <Icon className="w-[18px] h-[18px]" />
+                        </div>
+                        {!collapsed && (
+                          <span className="text-sm font-medium">{item.label}</span>
+                        )}
                       </div>
-                      {!collapsed && (
-                        <span className="text-sm font-medium">{item.label}</span>
+
+                      {!collapsed && hasSub && (
+                        <ChevronDown
+                          className={`w-4 h-4 transition-transform duration-300 ${
+                            isOpen ? "rotate-180 text-neutral-300" : "text-neutral-400"
+                          }`}
+                        />
                       )}
-                    </div>
 
-                    {!collapsed && hasSub && (
-                      <ChevronDown
-                        className={`w-4 h-4 transition-transform duration-300 ${
-                          isOpen ? "rotate-180 text-neutral-300" : "text-neutral-400"
-                        }`}
-                      />
-                    )}
+                      {!collapsed && item.badge && !hasSub && (
+                        <span className="bg-white text-black text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  ) : (
+                    <Link
+                      href={item.path}
+                      prefetch={true}
+                      title={collapsed ? item.label : undefined}
+                      onClick={() => handleNavClick(item.path!)}
+                      className={`flex items-center transition-colors ${
+                        collapsed
+                          ? "w-10 h-10 justify-center mx-auto rounded-xl p-0"
+                          : "w-full justify-between px-3 py-2.5 rounded-xl"
+                      } ${
+                        isItemActive || isPending
+                          ? "bg-[#6A0FAD] text-white font-semibold"
+                          : "text-neutral-400 hover:bg-[#2a2a2a] hover:text-white"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="flex items-center justify-center">
+                          {isPending ? (
+                            <Loader2 className="w-[18px] h-[18px] animate-spin" />
+                          ) : (
+                            <Icon className="w-[18px] h-[18px]" />
+                          )}
+                        </div>
+                        {!collapsed && (
+                          <span className="text-sm font-medium">{item.label}</span>
+                        )}
+                      </div>
 
-                    {!collapsed && item.badge && !hasSub && (
-                      <span className="bg-white text-black text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
-                        {item.badge}
-                      </span>
-                    )}
-                  </button>
+                      {!collapsed && item.badge && (
+                        <span className="bg-white text-black text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
+                          {item.badge}
+                        </span>
+                      )}
+                    </Link>
+                  )}
 
                   
 
@@ -256,20 +302,25 @@ export function Sidebar() {
                             key={subKey}
                             className="relative group/sub w-full flex justify-center"
                           >
-                            <button
-                              type="button"
-                              onClick={() => sub.path && router.push(sub.path)}
+                            <Link
+                              href={sub.path || "#"}
+                              prefetch={true}
+                              onClick={() => sub.path && handleNavClick(sub.path)}
                               title={sub.label}
                               className={`w-8 h-8 rounded-xl border flex items-center justify-center hover:bg-[#2a2a2a] transition-colors ${
-                                isSubActive
+                                isSubActive || (sub.path && pendingPath === sub.path)
                                   ? "border-[#6A0FAD] bg-[#6A0FAD]/10"
                                   : "border-transparent"
                               }`}
                             >
-                              <span
-                                className={`w-2 h-2 rounded-full ${sub.dotColor}`}
-                              />
-                            </button>
+                              {sub.path && pendingPath === sub.path ? (
+                                <Loader2 className="w-3.5 h-3.5 text-white animate-spin" />
+                              ) : (
+                                <span
+                                  className={`w-2 h-2 rounded-full ${sub.dotColor}`}
+                                />
+                              )}
+                            </Link>
                             
                           </div>
                         );
@@ -290,24 +341,30 @@ export function Sidebar() {
                             const isSubActive = sub.path
                               ? pathname === sub.path || (pathname.startsWith(sub.path + "/") && !Object.values(item.subItems!).some(s => s.path && s.path !== sub.path && pathname.startsWith(s.path)))
                               : false;
+                            const isSubPending = !!(sub.path && pendingPath === sub.path);
                             return (
                               <li key={subKey}>
-                                <button
-                                  type="button"
-                                  onClick={() => sub.path && router.push(sub.path)}
-                              title={sub.label}
+                                <Link
+                                  href={sub.path || "#"}
+                                  prefetch={true}
+                                  onClick={() => sub.path && handleNavClick(sub.path)}
+                                  title={sub.label}
                                   className={`w-full flex items-center justify-between px-3 py-2 rounded-xl transition-colors pl-11 ${
-                                    isSubActive
+                                    isSubActive || isSubPending
                                       ? "text-white bg-[#6A0FAD]/15 font-semibold"
                                       : "text-neutral-400 hover:text-white hover:bg-[#2a2a2a]"
                                   }`}
                                 >
                                   <div className="flex items-center gap-3">
-                                    <span
-                                      className={`w-1.5 h-1.5 rounded-full ${sub.dotColor} ${
-                                        isSubActive ? "ring-2 ring-[#6A0FAD]/30" : ""
-                                      }`}
-                                    />
+                                    {isSubPending ? (
+                                      <Loader2 className="w-3 h-3 animate-spin text-[#A855F7]" />
+                                    ) : (
+                                      <span
+                                        className={`w-1.5 h-1.5 rounded-full ${sub.dotColor} ${
+                                          isSubActive ? "ring-2 ring-[#6A0FAD]/30" : ""
+                                        }`}
+                                      />
+                                    )}
                                     <span className="text-sm">{sub.label}</span>
                                   </div>
                                   {(() => {
@@ -318,7 +375,7 @@ export function Sidebar() {
                                       </span>
                                     ) : null;
                                   })()}
-                                </button>
+                                </Link>
                               </li>
                             );
                           })}
@@ -354,28 +411,34 @@ export function Sidebar() {
             };
 
             const isItemActive = item.path ? checkActive(item.path) : false;
+            const isItemPending = !!(item.path && pendingPath === item.path);
             return (
               <div key={menuKey} className="relative group">
-                <button
-                  type="button"
-                  onClick={() => item.path && router.push(item.path)}
+                <Link
+                  href={item.path || "#"}
+                  prefetch={true}
+                  onClick={() => item.path && handleNavClick(item.path)}
                   className={`flex items-center transition-colors ${
                     collapsed
                       ? "w-10 h-10 justify-center mx-auto rounded-xl p-0"
                       : "w-full gap-3 px-3 py-2.5 rounded-xl"
                   } ${
-                    isItemActive
+                    isItemActive || isItemPending
                       ? "bg-[#6A0FAD] text-white font-semibold"
                       : "text-neutral-400 hover:bg-[#2a2a2a] hover:text-white"
                   }`}
                 >
                   <div className="flex items-center justify-center">
-                    <item.icon className="w-[18px] h-[18px]" />
+                    {isItemPending ? (
+                      <Loader2 className="w-[18px] h-[18px] animate-spin" />
+                    ) : (
+                      <item.icon className="w-[18px] h-[18px]" />
+                    )}
                   </div>
                   {!collapsed && (
                     <span className="text-sm font-medium">{item.label}</span>
                   )}
-                </button>
+                </Link>
 
                 {/* Tooltip when collapsed */}
                 {collapsed && (
@@ -395,28 +458,34 @@ export function Sidebar() {
             {(() => {
             const profilePath = userRole === "DELIVERY" ? "/delivery/profile" : "/admin/profile";
             const isProfileActive = pathname === profilePath || pathname.startsWith(profilePath + "/");
+            const isProfilePending = pendingPath === profilePath;
             return (
               <>
-                <button
-                  type="button"
-                  onClick={() => router.push(profilePath)}
+                <Link
+                  href={profilePath}
+                  prefetch={true}
+                  onClick={() => handleNavClick(profilePath)}
                   className={`flex items-center transition-colors ${
                     collapsed
                       ? "w-10 h-10 justify-center mx-auto rounded-xl p-0"
                       : "w-full gap-3 px-3 py-2.5 rounded-xl"
                   } ${
-                    isProfileActive
+                    isProfileActive || isProfilePending
                       ? "bg-[#6A0FAD] text-white font-semibold"
                       : "text-neutral-400 hover:bg-[#2a2a2a] hover:text-white"
                   }`}
                 >
                   <div className="flex items-center justify-center">
-                    <BOTTOM_MENU.profile.icon className="w-[18px] h-[18px]" />
+                    {isProfilePending ? (
+                      <Loader2 className="w-[18px] h-[18px] animate-spin" />
+                    ) : (
+                      <BOTTOM_MENU.profile.icon className="w-[18px] h-[18px]" />
+                    )}
                   </div>
                   {!collapsed && (
                     <span className="text-sm font-medium">Profile</span>
                   )}
-                </button>
+                </Link>
 
                 {/* Tooltip when collapsed */}
                 {collapsed && (
