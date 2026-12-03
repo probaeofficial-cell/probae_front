@@ -4,6 +4,9 @@ import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { ShoppingBag, Plus, Minus } from "lucide-react";
+import { useCart, roundTo9 } from "@/lib/cartStore";
+import { triggerHaptic } from "@/lib/haptics";
 
 interface BowlModalProps {
   bowl: any | null;
@@ -14,6 +17,11 @@ export default function BowlModal({ bowl, onClose }: BowlModalProps) {
   const [isVisible, setIsVisible] = useState(false);
   const [mounted, setMounted] = useState(false);
   const router = useRouter();
+  const { items, addBowl, updateQty, totalCount, totalAmount } = useCart();
+
+  const bowlUlid = bowl?.ulid || bowl?._id;
+  const cartItem = items.find((i) => i.bowl_ulid === bowlUlid);
+  const unitPrice = roundTo9(Number(bowl?.price || bowl?.basePrice || 199));
 
   useEffect(() => {
     setMounted(true);
@@ -132,12 +140,56 @@ export default function BowlModal({ bowl, onClose }: BowlModalProps) {
 
         {/* Fixed Footer */}
         <div className="absolute bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-white via-white to-transparent pt-12">
-          <button 
-            onClick={() => router.push('/onboarding')}
-            className="w-full bg-[#F97316] text-white font-bold py-4 rounded-2xl shadow-lg hover:-translate-y-0.5 transition-transform"
-          >
-            Order Now
-          </button>
+          {cartItem ? (
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 bg-purple-50 border border-purple-200 rounded-2xl px-3 py-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("digit");
+                    updateQty(cartItem.bowl_ulid, cartItem.quantity - 1);
+                  }}
+                  className="w-8 h-8 rounded-xl bg-white hover:bg-gray-100 flex items-center justify-center cursor-pointer"
+                >
+                  <Minus className="w-4 h-4 text-[#6C0EAD]" />
+                </button>
+                <span className="w-6 text-center font-black text-gray-900">{cartItem.quantity}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("digit");
+                    updateQty(cartItem.bowl_ulid, cartItem.quantity + 1);
+                  }}
+                  className="w-8 h-8 rounded-xl bg-white hover:bg-gray-100 flex items-center justify-center cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 text-[#6C0EAD]" />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  router.push("/order");
+                }}
+                className="flex-1 bg-[#41A64E] hover:bg-[#389443] text-white font-bold py-4 rounded-2xl shadow-lg transition flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <ShoppingBag className="w-4 h-4" />
+                <span>Go to Cart ({totalCount} • ₹{totalAmount})</span>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic("impact");
+                addBowl(bowl, 1);
+              }}
+              className="w-full bg-[#F97316] hover:bg-[#ea640c] text-white font-bold py-4 rounded-2xl shadow-lg hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <ShoppingBag className="w-5 h-5" />
+              <span>Add to Cart • ₹{unitPrice}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>,

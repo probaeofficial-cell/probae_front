@@ -5,6 +5,8 @@ import Header from "@/components/user/Header";
 import BottomNav from "@/components/user/BottomNav";
 import BowlCard from "@/components/user/BowlCard";
 import PlanCard from "@/components/user/PlanCard";
+import OnboardingReminderModal from "@/components/user/OnboardingReminderModal";
+import LoggedInRedirect from "@/components/user/LoggedInRedirect";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Utensils, Salad } from "lucide-react";
@@ -59,8 +61,9 @@ export default async function LandingPage() {
       {/* Edge-to-edge container */}
       <div className="w-full mx-auto min-h-screen relative overflow-x-hidden flex flex-col">
         <Header />
+        <LoggedInRedirect />
 
-        <main className="flex-1 flex flex-col overflow-y-auto hide-scrollbar">
+        <main className="flex-1 flex flex-col">
           
           {/* 1. HERO SECTION */}
           <section className="relative flex flex-col lg:flex-row-reverse items-center justify-center pt-32 pb-12 px-6 lg:px-12 lg:pt-40 lg:pb-24 gap-10 md:gap-14 lg:gap-20">
@@ -103,12 +106,17 @@ export default async function LandingPage() {
                 </h1>
               </FadeInUp>
 
-              {/* CTA Button with dashed offset border */}
-              <FadeInUp delay={0.3} className="relative mb-14 group z-20">
-                <div className="absolute inset-0 border-2 border-dashed border-[#F97316] rounded-xl translate-x-1.5 translate-y-1.5 pointer-events-none transition-transform group-hover:translate-x-2 group-hover:translate-y-2"></div>
-                <Link href="/onboarding" className="relative bg-[#F97316] text-white px-8 py-4 md:px-10 md:py-5 rounded-xl font-bold text-lg md:text-xl flex items-center gap-2 shadow-lg hover:-translate-y-0.5 transition-transform">
-                  Order from Probae
-                  <ArrowRight className="w-5 h-5 md:w-6 md:h-6" strokeWidth={2.5} />
+              {/* CTA Buttons */}
+              <FadeInUp delay={0.3} className="flex flex-wrap items-center justify-center lg:justify-start gap-4 mb-14 z-20">
+                <div className="relative group">
+                  <div className="absolute inset-0 border-2 border-dashed border-[#F97316] rounded-xl translate-x-1.5 translate-y-1.5 pointer-events-none transition-transform group-hover:translate-x-2 group-hover:translate-y-2"></div>
+                  <Link href="/onboarding" className="relative bg-[#F97316] text-white px-7 py-4 md:px-9 md:py-5 rounded-xl font-bold text-base md:text-xl flex items-center gap-2 shadow-lg hover:-translate-y-0.5 transition-transform">
+                    Order from Probae
+                    <ArrowRight className="w-5 h-5 md:w-6 md:h-6" strokeWidth={2.5} />
+                  </Link>
+                </div>
+                <Link href="/menu" className="bg-white border-2 border-[#6C0EAD]/20 text-[#6C0EAD] hover:bg-purple-50 px-6 py-4 md:py-5 rounded-xl font-bold text-base md:text-lg shadow-sm transition hover:-translate-y-0.5">
+                  Direct Order
                 </Link>
               </FadeInUp>
 
@@ -158,7 +166,10 @@ export default async function LandingPage() {
             </FadeInUp>
 
             {/* Horizontal Scroll on All Devices */}
-            <div className="w-full overflow-x-auto hide-scrollbar snap-x snap-mandatory px-4 sm:px-6 md:px-10 py-4">
+            <div
+              className="w-full overflow-x-auto overflow-y-hidden hide-scrollbar snap-x snap-proximity px-4 sm:px-6 md:px-10 py-6"
+              style={{ touchAction: "pan-x pan-y" }}
+            >
               <div className={`flex gap-4 sm:gap-5 md:gap-6 ${serializedBowls.length === 0 ? "w-full justify-center" : "w-max"}`}>
                 {serializedBowls.map((bowl, index) => (
                   <FadeInUp key={bowl._id} delay={index * 0.1} yOffset={20}>

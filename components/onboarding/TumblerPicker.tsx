@@ -66,7 +66,7 @@ export function TumblerPicker({
   };
 
   return (
-    <div className="relative w-full max-w-[240px] mx-auto h-[336px] select-none flex items-center justify-center">
+    <div className="relative w-full max-w-[240px] mx-auto h-[240px] select-none flex items-center justify-center">
       {/* Center Active Purple Pill Overlay */}
       <div className="pointer-events-none absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 w-[132px] h-[52px] bg-[#6C0EAD] rounded-2xl shadow-lg flex items-center justify-between z-10">
         {/* Left inward-pointing purple triangle */}
@@ -83,10 +83,11 @@ export function TumblerPicker({
       <div
         ref={containerRef}
         onScroll={handleScroll}
+        onTouchMove={handleScroll}
         className="w-full h-full overflow-y-auto snap-y snap-mandatory no-scrollbar relative z-20"
         style={{
-          paddingTop: ITEM_HEIGHT * 3,
-          paddingBottom: ITEM_HEIGHT * 3,
+          paddingTop: ITEM_HEIGHT * 2,
+          paddingBottom: ITEM_HEIGHT * 2,
           scrollbarWidth: "none",
           msOverflowStyle: "none",
         }}

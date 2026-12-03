@@ -15,6 +15,7 @@ export default function LoginClientPage() {
 
   const paramPhone = searchParams.get("phone") || "";
   const paramName = searchParams.get("name") || "";
+  const paramRedirect = searchParams.get("redirect") || "";
   const isPatchFlow = searchParams.get("patch") === "true";
 
   const [phone, setPhone] = useState("");
@@ -170,12 +171,29 @@ export default function LoginClientPage() {
       if (res && res.access_token) {
         localStorage.setItem("customer_token", res.access_token);
         localStorage.setItem("customer_phone", cleanPhone);
+        window.dispatchEvent(new CustomEvent("customer-auth-changed"));
       }
       sessionStorage.setItem("probae_dismiss_enquiry_prompt", "true");
 
+      let nextRoute = paramRedirect === "/order" ? "/app/cart" : paramRedirect || "/app";
+      if (!paramRedirect && res?.access_token) {
+        if (isPatchFlow) {
+          try {
+            const profileRes = await customerEndpoints.getCustomerOnboardingProfile(res.access_token);
+            nextRoute = profileRes?.onboarding_completed
+              ? "/onboarding?verified=true"
+              : "/profile-setup?from=plan";
+          } catch {
+            nextRoute = "/profile-setup?from=plan";
+          }
+        } else {
+          nextRoute = "/app";
+        }
+      }
+
       setIsSubmitting(false);
       triggerHaptic("success");
-      router.push("/onboarding?verified=true");
+      router.push(nextRoute);
     } catch (err: any) {
       setIsSubmitting(false);
       triggerHaptic("error");

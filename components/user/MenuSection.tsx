@@ -165,7 +165,10 @@ export default function MenuSection({
         </h2>
 
         {/* Horizontal Scroll */}
-        <div className="w-full overflow-x-auto hide-scrollbar snap-x snap-mandatory px-6 md:px-12 pb-8">
+        <div
+          className="w-full overflow-x-auto overflow-y-hidden hide-scrollbar snap-x snap-proximity px-6 md:px-12 py-2 pb-8"
+          style={{ touchAction: "pan-x pan-y" }}
+        >
           <div className="flex gap-4 w-max">
             {topPicks.map((bowl, index) => (
               <TopPickCard

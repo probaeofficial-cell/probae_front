@@ -118,6 +118,7 @@ export function HeightRuler({
         <div
           ref={scrollRef}
           onScroll={handleScroll}
+          onTouchMove={handleScroll}
           className="w-1/2 h-full overflow-y-auto snap-y snap-mandatory no-scrollbar relative z-10 pr-5"
           style={{
             paddingTop: 160 - STEP_PX / 2,

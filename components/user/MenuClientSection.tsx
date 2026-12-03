@@ -12,8 +12,13 @@ import {
   Utensils,
   Moon,
   Info,
+  ShoppingBag,
+  Plus,
+  Minus,
 } from "lucide-react";
 import { endpoints } from "@/lib/apiService";
+import { useCart, roundTo9 } from "@/lib/cartStore";
+import { triggerHaptic } from "@/lib/haptics";
 
 interface MenuClientSectionProps {
   initialBowls: any[];
@@ -32,11 +37,18 @@ const MEAL_TYPE_META: Record<string, { label: string; color: string; Icon: React
 function BowlListRow({ bowl, onClick }: { bowl: any; onClick: () => void }) {
   const mealType = bowl.mealTypes?.[0] || "B";
   const meta = MEAL_TYPE_META[mealType] || MEAL_TYPE_META.B;
+  const { items, addBowl, updateQty } = useCart();
+  const bowlUlid = bowl.ulid || bowl._id;
+  const cartItem = items.find((i) => i.bowl_ulid === bowlUlid);
+  const unitPrice = roundTo9(Number(bowl.price || bowl.basePrice || 199));
 
   return (
-    <button
+    <div
       onClick={onClick}
-      className="w-full flex items-center gap-4 p-3 rounded-2xl hover:bg-gray-50 transition-colors text-left"
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => { if (e.key === "Enter") onClick(); }}
+      className="w-full flex items-center gap-3 sm:gap-4 p-3 rounded-2xl hover:bg-gray-50 transition-colors text-left cursor-pointer"
     >
       {/* Thumbnail */}
       <div className="relative w-16 h-16 shrink-0 rounded-xl overflow-hidden bg-gray-100">
@@ -52,7 +64,7 @@ function BowlListRow({ bowl, onClick }: { bowl: any; onClick: () => void }) {
       {/* Info */}
       <div className="flex-1 min-w-0">
         <p className="font-bold text-gray-900 text-sm truncate">{bowl.name}</p>
-        <div className="flex items-center gap-1.5 mt-0.5">
+        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
           <span
             className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full text-white"
             style={{ backgroundColor: meta.color }}
@@ -64,6 +76,7 @@ function BowlListRow({ bowl, onClick }: { bowl: any; onClick: () => void }) {
               {Math.round(bowl.macros.calories)} kcal
             </span>
           ) : null}
+          <span className="text-[11px] font-extrabold text-[#6A0FAD]">₹{unitPrice}</span>
         </div>
       </div>
 
@@ -83,8 +96,49 @@ function BowlListRow({ bowl, onClick }: { bowl: any; onClick: () => void }) {
         ))}
       </div>
 
-      <Info className="w-4 h-4 text-gray-300 shrink-0" />
-    </button>
+      {/* Add to Cart / Stepper */}
+      <div onClick={(e) => e.stopPropagation()} className="shrink-0 flex items-center gap-1.5">
+        {cartItem ? (
+          <div className="flex items-center gap-1.5 bg-purple-50 border border-purple-200 rounded-xl px-2 py-1">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic("digit");
+                updateQty(cartItem.bowl_ulid, cartItem.quantity - 1);
+              }}
+              className="w-6 h-6 rounded-lg bg-white hover:bg-gray-100 flex items-center justify-center cursor-pointer"
+            >
+              <Minus className="w-3.5 h-3.5 text-[#6A0FAD]" />
+            </button>
+            <span className="w-4 text-center text-xs font-black text-gray-900">
+              {cartItem.quantity}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic("digit");
+                updateQty(cartItem.bowl_ulid, cartItem.quantity + 1);
+              }}
+              className="w-6 h-6 rounded-lg bg-white hover:bg-gray-100 flex items-center justify-center cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 text-[#6A0FAD]" />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic("impact");
+              addBowl(bowl, 1);
+            }}
+            className="px-3 py-1.5 rounded-xl bg-[#6A0FAD] hover:bg-[#580b92] text-white text-xs font-bold shadow-xs transition cursor-pointer flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add</span>
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -171,6 +225,7 @@ export default function MenuClientSection({
   const [activeMealType, setActiveMealType] = useState(""); // "" = All
   const [loading, setLoading]         = useState(false);
   const [selectedBowl, setSelectedBowl] = useState<any | null>(null);
+  const { totalCount, totalAmount } = useCart();
 
   const LIMIT = 10;
 
@@ -228,7 +283,10 @@ export default function MenuClientSection({
       {/* Today's Top Picks */}
       <div className="mb-10">
         <h2 className="text-lg font-bold text-gray-900 px-6 md:px-12 mb-5">Today's Top Picks</h2>
-        <div className="w-full overflow-x-auto hide-scrollbar snap-x snap-mandatory px-6 md:px-12 pb-4">
+        <div
+          className="w-full overflow-x-auto overflow-y-hidden hide-scrollbar snap-x snap-proximity px-6 md:px-12 py-2 pb-4"
+          style={{ touchAction: "pan-x pan-y" }}
+        >
           <div className="flex gap-4 w-max">
             {topPicks.map((bowl, idx) => {
               const mealType = bowl.mealTypes?.[0] || "B";
@@ -362,6 +420,31 @@ export default function MenuClientSection({
       {/* Bowl Detail Sheet */}
       {selectedBowl && (
         <BowlDetailSheet bowl={selectedBowl} onClose={() => setSelectedBowl(null)} />
+      )}
+
+      {/* Floating Cart Bar */}
+      {totalCount > 0 && (
+        <div className="fixed bottom-20 md:bottom-6 inset-x-0 z-40 px-4 flex justify-center pointer-events-none">
+          <Link
+            href="/order"
+            className="pointer-events-auto w-full max-w-md bg-[#41A64E] hover:bg-[#389443] text-white rounded-2xl px-5 py-3.5 shadow-2xl flex items-center justify-between transition transform hover:-translate-y-0.5"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center">
+                <ShoppingBag className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-white/85 uppercase tracking-wider">
+                  {totalCount} {totalCount === 1 ? "Bowl" : "Bowls"} in Cart
+                </p>
+                <p className="text-base font-black leading-tight">₹{totalAmount}</p>
+              </div>
+            </div>
+            <span className="text-sm font-extrabold bg-white text-[#41A64E] px-4 py-2 rounded-xl">
+              Checkout →
+            </span>
+          </Link>
+        </div>
       )}
     </section>
   );

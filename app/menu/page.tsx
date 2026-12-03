@@ -37,7 +37,7 @@ export default async function MenuPage() {
       <div className="min-h-screen bg-transparent flex flex-col font-sans relative pb-24 md:pb-0">
         <div className="w-full mx-auto min-h-screen relative overflow-x-hidden flex flex-col">
           <Header />
-          <main className="flex-1 flex flex-col overflow-y-auto hide-scrollbar">
+          <main className="flex-1 flex flex-col">
             <MenuSection
               initialBowls={initialBowls}
               initialTotal={initialTotal}

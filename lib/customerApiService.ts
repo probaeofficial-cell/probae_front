@@ -97,6 +97,43 @@ export const customerApi = {
     customerFetch<T>(endpoint, { ...options, method: "DELETE" }),
 };
 
+const MENU_CACHE_TTL_MS = 5 * 60 * 1000;
+const menuMemoryCache = new Map<string, { data: any; ts: number }>();
+const menuInFlight = new Map<string, Promise<any>>();
+
+function getMenuCacheKey(page: number, limit: number, mealType: string): string {
+  return `probae_menu_v2:${page}:${limit}:${mealType || "all"}`;
+}
+
+function readMenuCache(key: string): { data: any; ts: number } | null {
+  const mem = menuMemoryCache.get(key);
+  if (mem) return mem;
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.ts === "number" && parsed.data) {
+      menuMemoryCache.set(key, parsed);
+      return parsed;
+    }
+  } catch {
+    // Ignore storage parse errors
+  }
+  return null;
+}
+
+function writeMenuCache(key: string, data: any): void {
+  const entry = { data, ts: Date.now() };
+  menuMemoryCache.set(key, entry);
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify(entry));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
 export interface CalculateCaloriesPayload {
   sex: string;
   age: number;
@@ -133,12 +170,43 @@ export const customerEndpoints = {
   },
 
   /**
-   * Public Menu Items
+   * Synchronously read cached menu (for instant zero-flicker hydration)
    */
-  getMenu: async (page = 1, limit = 50, mealType = ""): Promise<any> => {
+  getCachedMenu: (page = 1, limit = 50, mealType = ""): any | null => {
+    const key = getMenuCacheKey(page, limit, mealType);
+    return readMenuCache(key)?.data ?? null;
+  },
+
+  /**
+   * Public Menu Items (5-minute memory + sessionStorage cache & in-flight deduplication)
+   */
+  getMenu: async (page = 1, limit = 50, mealType = "", forceRefresh = false): Promise<any> => {
+    const key = getMenuCacheKey(page, limit, mealType);
+    const cached = !forceRefresh ? readMenuCache(key) : null;
+    if (cached && Date.now() - cached.ts < MENU_CACHE_TTL_MS) {
+      return cached.data;
+    }
+
+    const existingPromise = menuInFlight.get(key);
+    if (existingPromise) {
+      return existingPromise;
+    }
+
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (mealType) params.set("meal_type", mealType);
-    return await customerApi.get<any>(`/public/menu?${params.toString()}`);
+
+    const request = customerApi
+      .get<any>(`/public/menu?${params.toString()}`)
+      .then((res) => {
+        writeMenuCache(key, res);
+        return res;
+      })
+      .finally(() => {
+        menuInFlight.delete(key);
+      });
+
+    menuInFlight.set(key, request);
+    return await request;
   },
 
   /**
@@ -146,6 +214,13 @@ export const customerEndpoints = {
    */
   getMealCategories: async (): Promise<any> => {
     return await customerApi.get<any>("/public/meal-categories");
+  },
+
+  /**
+   * Public Bowl Categories (from DB bowl_categories table)
+   */
+  getBowlCategories: async (): Promise<any> => {
+    return await customerApi.get<any>("/public/bowl-categories");
   },
 
   /**
@@ -269,6 +344,7 @@ export const customerEndpoints = {
       meal_frequency: number;
       meal_slots: string[];
       calorie_split?: Record<string, number>;
+      probae_target?: number;
       fingerprint?: string;
     },
     token: string
@@ -301,6 +377,7 @@ export const customerEndpoints = {
     meal_frequency: number;
     meal_slots: string[];
     calorie_split?: Record<string, number>;
+    probae_target?: number;
     fingerprint?: string;
   }): Promise<any> => {
     return await customerApi.post<any>("/public/onboarding-profile", payload);
@@ -311,5 +388,35 @@ export const customerEndpoints = {
    */
   getGuestOnboardingProfile: async (fingerprint: string): Promise<any> => {
     return await customerApi.get<any>(`/public/onboarding-profile?fingerprint=${encodeURIComponent(fingerprint)}`);
+  },
+
+  /**
+   * Create an authenticated Direct Order from Cart (Login -> Pay -> Confirm)
+   */
+  createDirectOrder: async (
+    payload: {
+      items?: { bowl_ulid: string; quantity: number; meal_slot?: string }[];
+      bowl_ulid?: string;
+      quantity?: number;
+      meal_slot?: string;
+      target_date?: string;
+      delivery_address?: string;
+      payment_method?: string;
+      payment_reference?: string;
+    },
+    token: string
+  ): Promise<any> => {
+    return await customerApi.post<any>("/customers/me/direct-order", payload, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  /**
+   * Fetch Authenticated Customer Orders
+   */
+  getCustomerOrders: async (token: string): Promise<any> => {
+    return await customerApi.get<any>("/customers/me/orders", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
   },
 };

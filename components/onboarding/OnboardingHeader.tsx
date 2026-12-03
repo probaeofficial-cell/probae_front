@@ -32,7 +32,7 @@ export function OnboardingHeader({
       : "#E6683B";
 
   return (
-    <div className="w-full flex items-center justify-between px-5 pt-5 pb-2 relative z-20 shrink-0">
+    <div className="w-full flex items-center justify-between px-5 pt-[max(2.75rem,calc(env(safe-area-inset-top)+0.75rem))] sm:pt-6 pb-2 relative z-20 shrink-0">
       {/* Left Back Arrow */}
       <div className="w-16 flex items-center justify-start">
         {onBack && (

@@ -164,11 +164,13 @@ body {
   height: 100%;
 }
 
-/* Landing & onboarding pages: restore normal scrolling */
+/* Landing, onboarding, and customer app pages: restore normal scrolling */
 html.landing-page,
 body.landing-page,
 html:has(#onboarding-root),
-body:has(#onboarding-root) {
+body:has(#onboarding-root),
+html:has(#customer-app-root),
+body:has(#customer-app-root) {
   overflow-x: hidden !important;
   overflow-y: auto !important;
   height: auto !important;

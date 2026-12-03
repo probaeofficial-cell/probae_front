@@ -114,6 +114,22 @@ export default function BowlCategoriesPage() {
     if (page < totalPages) setPage(page + 1);
   };
 
+  const handleToggleActive = async (category: BowlCategory, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const nextActive = !(category.is_active ?? true);
+    try {
+      await endpoints.bowlCategories.updateBowlCategory(category.ulid, { is_active: nextActive });
+      await queryClient.invalidateQueries({ queryKey: ["private", "bowl-categories"] });
+      showToast(
+        `Category ${category.name} ${nextActive ? "activated" : "inactivated"}`,
+        "success"
+      );
+      fetchCategories();
+    } catch (error: any) {
+      showToast(error.message || "Failed to update category status", "error");
+    }
+  };
+
   const handleDelete = (category: BowlCategory, e: React.MouseEvent) => {
     e.stopPropagation();
     setItemToDelete(category);
@@ -287,7 +303,20 @@ export default function BowlCategoriesPage() {
 
                         {/* Text Content */}
                         <div className="flex flex-col gap-1.5">
-                          <h3 className="text-lg font-bold text-neutral-800 line-clamp-1">{item.name}</h3>
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-lg font-bold text-neutral-800 line-clamp-1">{item.name}</h3>
+                            <button
+                              type="button"
+                              onClick={(e) => handleToggleActive(item, e)}
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors shrink-0 cursor-pointer ${
+                                (item.is_active ?? true)
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                                  : "bg-neutral-100 text-neutral-500 border-neutral-200 hover:bg-neutral-200"
+                              }`}
+                            >
+                              {(item.is_active ?? true) ? "Active" : "Inactive"}
+                            </button>
+                          </div>
                           <p className="text-[13px] text-neutral-500 line-clamp-2 leading-relaxed min-h-[40px]">
                             {item.description || "No description provided."}
                           </p>

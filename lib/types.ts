@@ -340,6 +340,7 @@ export interface BowlCategory {
   description?: string;
   image_filename?: string;
   background_image_filename?: string;
+  is_active?: boolean;
   created_at: string;
   updated_at: string;
   bowls: Bowl[];
@@ -359,6 +360,7 @@ export interface BowlCategoryUpdateInput {
   description?: string;
   image_filename?: string;
   background_image_filename?: string;
+  is_active?: boolean;
 }
 
 export interface PaginatedBowlCategories {

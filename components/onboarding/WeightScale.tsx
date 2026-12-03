@@ -123,6 +123,7 @@ export function WeightScale({
           <div
             ref={scrollRef}
             onScroll={handleScroll}
+            onTouchMove={handleScroll}
             onWheel={handleWheel}
             className="w-full h-full overflow-x-auto snap-x snap-mandatory no-scrollbar flex items-end relative z-10 pb-5"
             style={{
