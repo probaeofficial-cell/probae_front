@@ -17,28 +17,45 @@ import {
 } from "lucide-react";
 import { CustomerAppShell } from "@/components/app/CustomerAppShell";
 import { MEAL_SLOTS, SlotWatermarkIcon } from "@/components/app/MealSlotAssets";
-import { RevolverBowlCarousel } from "@/components/app/RevolverBowlCarousel";
+import { CategoryStackDeck } from "@/components/app/CategoryStackDeck";
 import { BowlShowcaseContent } from "@/components/app/BowlShowcaseContent";
 import { useCustomerSession } from "@/lib/useCustomerSession";
 import { customerEndpoints } from "@/lib/customerApiService";
-import { useCart, roundTo9 } from "@/lib/cartStore";
+import { useCart } from "@/lib/cartStore";
 import { triggerHaptic } from "@/lib/haptics";
 
 export default function CustomerDashboardPage() {
   const { profile, onboardingCompleted, phone } = useCustomerSession();
-  const { items, totalCount, totalAmount, addBowl, updateQty } = useCart();
+  const { totalCount, totalAmount } = useCart();
 
-  const cachedMenu = useMemo(() => customerEndpoints.getCachedMenu(1, 50), []);
-  const [bowls, setBowls] = useState<any[]>(() => cachedMenu?.bowls || []);
+  const cachedMenu = useMemo(() => customerEndpoints.getCachedMenu(1, 200), []);
+  const [bowls, setBowls] = useState<any[]>(() =>
+    (cachedMenu?.bowls || []).filter((b: any) => b?.status !== false)
+  );
+  const [dbCategories, setDbCategories] = useState<
+    { ulid: string; name: string; description?: string }[]
+  >([]);
   const [activeSlot, setActiveSlot] = useState<string>("L");
-  const [modalBowlIndex, setModalBowlIndex] = useState<number | null>(null);
+  const [modalState, setModalState] = useState<{
+    categoryName: string;
+    index: number;
+  } | null>(null);
   const [loadingMenu, setLoadingMenu] = useState<boolean>(() => !(cachedMenu?.bowls?.length > 0));
 
   useEffect(() => {
     customerEndpoints
-      .getMenu(1, 50)
+      .getBowlCategories()
       .then((res: any) => {
-        if (res?.bowls) setBowls(res.bowls);
+        if (Array.isArray(res?.categories)) {
+          setDbCategories(res.categories);
+        }
+      })
+      .catch(() => {});
+
+    customerEndpoints
+      .getMenu(1, 200)
+      .then((res: any) => {
+        if (res?.bowls) setBowls(res.bowls.filter((b: any) => b?.status !== false));
       })
       .catch(() => {})
       .finally(() => setLoadingMenu(false));
@@ -53,11 +70,19 @@ export default function CustomerDashboardPage() {
   }, [profile, phone]);
 
   const cp = profile?.calorie_profile || {};
-  const targetKcal = Number(cp.total || cp.probaeTarget || 2000);
-  const proteinTarget = Number(cp.protein || 87);
-  const carbsTarget = Number(cp.carbs || 10);
-  const fiberTarget = Number(cp.fiber || 30);
-  const fatTarget = Number(cp.fat || 25);
+  const targetKcal = Number(cp.probaeTarget || cp.total || 2000);
+  const tn = profile?.today_nutrition || {};
+  const todayCalories = Number(tn.calories || 0);
+  const todayProtein = Number(tn.protein || 0);
+  const todayCarbs = Number(tn.carbs || 0);
+  const todayFiber = Number(tn.fiber || 0);
+  const todayFat = Number(tn.fat || 0);
+  const progressRatio = Math.min(1, todayCalories / Math.max(1, targetKcal));
+  const totalRingArc = 213.6;
+  const activeArc = Math.round(totalRingArc * progressRatio);
+  const yellowArc = Math.round(activeArc * 0.25);
+  const orangeArc = Math.round(activeArc * 0.35);
+  const purpleArc = Math.max(0, activeArc - yellowArc - orangeArc);
 
   const activeSlotIndex = Math.max(
     0,
@@ -66,14 +91,49 @@ export default function CustomerDashboardPage() {
   const slotMeta = MEAL_SLOTS[activeSlotIndex] || MEAL_SLOTS[1];
 
   const slotBowls = useMemo(() => {
-    if (activeSlot === "DR") return bowls.slice(0, 3);
+    if (activeSlot === "DR") return bowls.slice(0, 4);
     const matched = bowls.filter((b) => (b.mealTypes || []).includes(activeSlot));
     return matched.length > 0 ? matched : bowls;
   }, [bowls, activeSlot]);
 
+  const allCategories = useMemo(() => {
+    const map = new Map<
+      string,
+      { name: string; description?: string | null; slotBowls: any[]; allCatBowls: any[] }
+    >();
+
+    dbCategories.forEach((c) => {
+      map.set(c.name, { name: c.name, description: c.description, slotBowls: [], allCatBowls: [] });
+    });
+
+    bowls.forEach((b) => {
+      const catName = (b.category_name || "Signature Bowls").trim();
+      if (!map.has(catName)) {
+        map.set(catName, { name: catName, description: null, slotBowls: [], allCatBowls: [] });
+      }
+      map.get(catName)!.allCatBowls.push(b);
+    });
+
+    slotBowls.forEach((b) => {
+      const catName = (b.category_name || "Signature Bowls").trim();
+      if (map.has(catName)) {
+        map.get(catName)!.slotBowls.push(b);
+      }
+    });
+
+    return Array.from(map.values());
+  }, [dbCategories, bowls, slotBowls]);
+
+  const modalBowls = useMemo(() => {
+    if (!modalState) return [];
+    const cat = allCategories.find((c) => c.name === modalState.categoryName);
+    if (!cat) return [];
+    return cat.slotBowls.length > 0 ? cat.slotBowls : cat.allCatBowls;
+  }, [modalState, allCategories]);
+
   return (
     <CustomerAppShell
-      hideBottomNav={modalBowlIndex !== null}
+      hideBottomNav={modalState !== null}
       headerContent={
         <div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
@@ -93,10 +153,10 @@ export default function CustomerDashboardPage() {
               <div className="flex items-center justify-between gap-3 w-full">
                 <div className="grid grid-cols-4 gap-3 sm:gap-4 flex-1 text-center">
                   {[
-                    { label: "Protein", val: proteinTarget },
-                    { label: "Carb", val: carbsTarget },
-                    { label: "Fiber", val: fiberTarget },
-                    { label: "Fat", val: fatTarget },
+                    { label: "Protein", val: todayProtein },
+                    { label: "Carb", val: todayCarbs },
+                    { label: "Fiber", val: todayFiber },
+                    { label: "Fat", val: todayFat },
                   ].map((m) => (
                     <div key={m.label}>
                       <p className="text-xl sm:text-[22px] font-extrabold text-neutral-900 tabular-nums leading-tight">
@@ -107,50 +167,53 @@ export default function CustomerDashboardPage() {
                   ))}
                 </div>
 
-                {/* Multi-color Calorie Ring */}
+                {/* Multi-color Calorie Ring (dynamic from today's CustomerCalorieLog) */}
                 <div className="relative w-[84px] h-[84px] shrink-0 flex items-center justify-center">
-                  <svg className="w-[84px] h-[84px]" viewBox="0 0 84 84">
+                  <svg className="w-[84px] h-[84px] -rotate-90" viewBox="0 0 84 84">
                     <circle cx="42" cy="42" r="34" fill="none" stroke="#EFEFEF" strokeWidth="8.5" />
-                    {/* Yellow top-left */}
-                    <circle
-                      cx="42"
-                      cy="42"
-                      r="34"
-                      fill="none"
-                      stroke="#FAD038"
-                      strokeWidth="8.5"
-                      strokeDasharray="34 214"
-                      strokeDashoffset="-122"
-                      strokeLinecap="round"
-                    />
-                    {/* Orange top-right */}
-                    <circle
-                      cx="42"
-                      cy="42"
-                      r="34"
-                      fill="none"
-                      stroke="#F47835"
-                      strokeWidth="8.5"
-                      strokeDasharray="52 214"
-                      strokeDashoffset="-158"
-                      strokeLinecap="round"
-                    />
-                    {/* Purple bottom */}
-                    <circle
-                      cx="42"
-                      cy="42"
-                      r="34"
-                      fill="none"
-                      stroke="#6C0EAD"
-                      strokeWidth="8.5"
-                      strokeDasharray="76 214"
-                      strokeDashoffset="-10"
-                      strokeLinecap="round"
-                    />
+                    {yellowArc > 0 && (
+                      <circle
+                        cx="42"
+                        cy="42"
+                        r="34"
+                        fill="none"
+                        stroke="#FAD038"
+                        strokeWidth="8.5"
+                        strokeDasharray={`${yellowArc} 214`}
+                        strokeDashoffset="0"
+                        strokeLinecap="round"
+                      />
+                    )}
+                    {orangeArc > 0 && (
+                      <circle
+                        cx="42"
+                        cy="42"
+                        r="34"
+                        fill="none"
+                        stroke="#F47835"
+                        strokeWidth="8.5"
+                        strokeDasharray={`${orangeArc} 214`}
+                        strokeDashoffset={`-${yellowArc}`}
+                        strokeLinecap="round"
+                      />
+                    )}
+                    {purpleArc > 0 && (
+                      <circle
+                        cx="42"
+                        cy="42"
+                        r="34"
+                        fill="none"
+                        stroke="#6C0EAD"
+                        strokeWidth="8.5"
+                        strokeDasharray={`${purpleArc} 214`}
+                        strokeDashoffset={`-${yellowArc + orangeArc}`}
+                        strokeLinecap="round"
+                      />
+                    )}
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-center leading-tight">
                     <span className="text-[12px] font-black text-neutral-900">
-                      {Math.round(targetKcal * 0.62)}
+                      {todayCalories}
                       <span className="text-[8.5px] font-medium italic text-neutral-600 ml-0.5">
                         kcal/
                       </span>
@@ -263,7 +326,7 @@ export default function CustomerDashboardPage() {
                   onClick={() => {
                     triggerHaptic("selection");
                     setActiveSlot(slot.id);
-                    setModalBowlIndex(null);
+                    setModalState(null);
                   }}
                   className={`relative w-[108px] h-[118px] lg:w-full lg:h-[128px] shrink-0 rounded-[18px] overflow-hidden transition-shadow duration-200 text-left bg-white cursor-pointer flex flex-col ${
                     active
@@ -330,58 +393,44 @@ export default function CustomerDashboardPage() {
               className={`flex items-center justify-between px-4 py-2 text-xs font-extrabold ${slotMeta.headerText}`}
             >
               <span>
-                {slotMeta.label}{" "}
+                Bowl Categories{" "}
                 <span className="opacity-80 font-normal italic text-[11px] ml-1">
-                  {slotMeta.time}
+                  for {slotMeta.label}
                 </span>
               </span>
               <span className="font-semibold">
-                {slotBowls.length} {slotBowls.length === 1 ? "bowl" : "bowls"} • {slotMeta.unitLabel}
+                {allCategories.length} {allCategories.length === 1 ? "category" : "categories"}
               </span>
             </div>
 
-            {/* Revolver Bowl Carousel inside the Colored Slot Frame */}
-            <div className="bg-white rounded-[18px] overflow-hidden">
+            {/* Vertical Stack-Scrolling Bowl Categories inside the Colored Slot Frame */}
+            <div className="bg-white rounded-[18px] p-3 sm:p-4 overflow-hidden">
               {loadingMenu ? (
                 <div className="py-10 text-center text-xs font-bold text-gray-400">
-                  Loading bowls...
+                  Loading categories...
                 </div>
-              ) : slotBowls.length > 0 ? (
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={activeSlot}
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.18 }}
-                  >
-                    <RevolverBowlCarousel
-                      bowls={slotBowls}
-                      slotMeta={slotMeta}
-                      cartItems={items}
-                      onSelectBowl={(idx) => setModalBowlIndex(idx)}
-                      onQuickAdd={(bowl) =>
-                        addBowl(bowl, 1, onboardingCompleted ? "customized" : "standard")
-                      }
-                    />
-                  </motion.div>
-                </AnimatePresence>
               ) : (
-                <div className="py-8 text-center text-xs text-gray-400">No bowls available.</div>
+                <CategoryStackDeck
+                  categories={allCategories}
+                  slotMeta={slotMeta}
+                  onSelectCategory={(categoryName) =>
+                    setModalState({ categoryName, index: 0 })
+                  }
+                />
               )}
             </div>
           </motion.div>
         </div>
       </div>
 
-      {/* Bowl Details + Flip + Revolver Modal when any bowl card is pressed */}
+      {/* Bowl Details + Flip + Revolver Modal when a Bowl Category is clicked */}
       <AnimatePresence>
-        {modalBowlIndex !== null && slotBowls[modalBowlIndex] && (
+        {modalState && modalBowls[modalState.index] && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setModalBowlIndex(null)}
+            onClick={() => setModalState(null)}
             style={{ WebkitOverflowScrolling: "touch" }}
             className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-xs overflow-y-auto overscroll-contain flex items-start sm:items-center justify-center sm:p-4"
           >
@@ -394,26 +443,34 @@ export default function CustomerDashboardPage() {
               className="w-full sm:max-w-md min-h-full sm:min-h-0 bg-white sm:rounded-[32px] px-4 pt-3 pb-5 sm:p-6 shadow-2xl flex flex-col justify-start sm:justify-center"
             >
               <BowlShowcaseContent
-                bowl={slotBowls[modalBowlIndex]}
-                slotMeta={slotMeta}
+                bowl={modalBowls[modalState.index]}
+                slotMeta={{
+                  ...slotMeta,
+                  label: modalState.categoryName,
+                }}
                 onboardingCompleted={onboardingCompleted}
-                onBack={() => setModalBowlIndex(null)}
-                countLabel={`${slotMeta.label} • ${modalBowlIndex + 1} / ${slotBowls.length}`}
-                totalBowls={slotBowls.length}
-                activeIndex={modalBowlIndex}
+                onBack={() => setModalState(null)}
+                countLabel={`${modalState.categoryName} • ${modalState.index + 1} / ${modalBowls.length}`}
+                totalBowls={modalBowls.length}
+                activeIndex={modalState.index}
                 onPrev={
-                  slotBowls.length > 1
+                  modalBowls.length > 1
                     ? () =>
-                        setModalBowlIndex((i) =>
-                          i === null ? 0 : (i - 1 + slotBowls.length) % slotBowls.length
+                        setModalState((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                index: (prev.index - 1 + modalBowls.length) % modalBowls.length,
+                              }
+                            : null
                         )
                     : undefined
                 }
                 onNext={
-                  slotBowls.length > 1
+                  modalBowls.length > 1
                     ? () =>
-                        setModalBowlIndex((i) =>
-                          i === null ? 0 : (i + 1) % slotBowls.length
+                        setModalState((prev) =>
+                          prev ? { ...prev, index: (prev.index + 1) % modalBowls.length } : null
                         )
                     : undefined
                 }

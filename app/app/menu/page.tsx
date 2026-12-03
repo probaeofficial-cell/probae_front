@@ -1,13 +1,16 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import { AnimatePresence, motion } from "framer-motion";
-import { Search, Salad } from "lucide-react";
+import { Heart, Search } from "lucide-react";
 import { CustomerAppShell } from "@/components/app/CustomerAppShell";
 import { MEAL_SLOTS, MealSlotConfig, SlotWatermarkIcon } from "@/components/app/MealSlotAssets";
+import { DEFAULT_BOWL_IMAGE } from "@/components/app/RevolverBowlCarousel";
 import { BowlShowcaseContent } from "@/components/app/BowlShowcaseContent";
 import { customerEndpoints } from "@/lib/customerApiService";
 import { useCustomerSession } from "@/lib/useCustomerSession";
+import { roundTo9 } from "@/lib/cartStore";
 import { triggerHaptic } from "@/lib/haptics";
 
 export default function AppMenuPage() {
@@ -105,6 +108,19 @@ export default function AppMenuPage() {
     });
   }, [dbCategories, bowls, slotBowls, search]);
 
+  const stackRef = useRef<HTMLDivElement>(null);
+  const lastStackIdxRef = useRef(0);
+
+  const handleStackScroll = useCallback(() => {
+    const el = stackRef.current;
+    if (!el) return;
+    const idx = Math.round(el.scrollTop / 215);
+    if (idx !== lastStackIdxRef.current) {
+      lastStackIdxRef.current = idx;
+      triggerHaptic("digit");
+    }
+  }, []);
+
   const modalBowls = useMemo(() => {
     if (!modalState) return [];
     const cat = allCategories.find((c) => c.name === modalState.categoryName);
@@ -193,7 +209,7 @@ export default function AppMenuPage() {
         </div>
 
         {/* 2. ALL Bowl Categories Below Selected Meal Slot */}
-        <div className="relative pt-3.5">
+        <div className="relative pt-3.5 max-w-3xl mx-auto w-full">
           {/* Desktop Sliding Pointer Caret */}
           <motion.div
             className="hidden lg:block absolute top-0 -translate-x-1/2 pointer-events-none z-10"
@@ -237,54 +253,113 @@ export default function AppMenuPage() {
               </span>
             </div>
 
-            <div className="bg-white rounded-[18px] p-3.5 sm:p-4 overflow-hidden">
+            {/* Vertical Stack-Scrolling Bowl Categories */}
+            <div className="bg-white rounded-[18px] p-3 sm:p-4 overflow-hidden">
               {allCategories.length > 0 ? (
                 <div
-                  className="flex gap-3.5 overflow-x-auto overflow-y-hidden hide-scrollbar snap-x snap-proximity py-2"
-                  style={{ touchAction: "pan-x pan-y" }}
+                  ref={stackRef}
+                  onScroll={handleStackScroll}
+                  style={{ WebkitOverflowScrolling: "touch" }}
+                  className="h-[250px] sm:h-[280px] overflow-y-auto overflow-x-hidden snap-y snap-mandatory hide-scrollbar space-y-4 pr-0.5 pb-6"
                 >
-                  {allCategories.map((cat) => {
-                    const count =
-                      cat.slotBowls.length > 0 ? cat.slotBowls.length : cat.allCatBowls.length;
+                  {allCategories.map((cat, idx) => {
+                    const catList = cat.slotBowls.length > 0 ? cat.slotBowls : cat.allCatBowls;
+                    const count = catList.length;
                     const disabled = count === 0;
+                    const sampleBowl = catList[0];
+                    const minPrice = count > 0
+                      ? Math.min(...catList.map((b) => roundTo9(Number(b.price || 249))))
+                      : 249;
+                    const previewImg = sampleBowl?.image_url || DEFAULT_BOWL_IMAGE;
+
                     return (
                       <motion.button
                         key={cat.name}
                         type="button"
                         disabled={disabled}
-                        whileHover={disabled ? undefined : { y: -3 }}
-                        whileTap={disabled ? undefined : { scale: 0.97 }}
+                        whileTap={disabled ? undefined : { scale: 0.98 }}
                         onClick={() => {
                           if (disabled) return;
                           triggerHaptic("selection");
                           setModalState({ categoryName: cat.name, index: 0 });
                         }}
-                        className={`relative w-[195px] sm:w-[220px] shrink-0 snap-start rounded-2xl border border-gray-200/80 bg-gray-50/60 hover:bg-white p-4 text-left transition flex flex-col justify-between min-h-[124px] shadow-xs hover:shadow-md ${
+                        style={{ zIndex: idx + 1 }}
+                        className={`sticky top-0 w-full h-[225px] sm:h-[245px] snap-start rounded-[22px] border border-gray-200/80 bg-gradient-to-br from-white via-white to-gray-50/80 shadow-[0_12px_30px_rgba(0,0,0,0.08)] p-5 text-left transition overflow-hidden relative flex flex-col justify-between ${
                           disabled ? "opacity-45 cursor-not-allowed" : "cursor-pointer"
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div
-                            style={{ backgroundColor: `${activeSlotMeta.color}20`, color: activeSlotMeta.color }}
-                            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                          >
-                            <Salad className="w-5 h-5" />
+                        {/* Top Row: Category Title + Heart & Price Pill */}
+                        <div className="flex items-start justify-between gap-3 relative z-10">
+                          <div className="min-w-0 flex-1 pr-2">
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-xl sm:text-2xl font-black text-neutral-900 leading-tight line-clamp-1">
+                                {cat.name}
+                              </h3>
+                              <span
+                                style={{ backgroundColor: `${activeSlotMeta.color}20`, color: activeSlotMeta.color }}
+                                className="px-2 py-0.5 rounded-md text-[10px] font-extrabold shrink-0"
+                              >
+                                {count} {count === 1 ? "bowl" : "bowls"}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-neutral-500 mt-1 line-clamp-1 max-w-[260px] sm:max-w-[360px]">
+                              {cat.description || `Fresh ${cat.name.toLowerCase()} bowls crafted for ${activeSlotMeta.label.toLowerCase()}`}
+                            </p>
+                            <div className="flex items-center gap-1.5 mt-2">
+                              <span className="w-2.5 h-2.5 rounded-full bg-[#F47835]" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-[#55C443]" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-[#FAD038]" />
+                            </div>
                           </div>
-                          <span
-                            style={{ backgroundColor: activeSlotMeta.color }}
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-black ${activeSlotMeta.headerText}`}
-                          >
-                            {count} {count === 1 ? "bowl" : "bowls"}
-                          </span>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              style={{ backgroundColor: activeSlotMeta.color }}
+                              className={`w-8 h-8 rounded-full flex items-center justify-center shadow-xs ${activeSlotMeta.headerText}`}
+                            >
+                              <Heart className="w-4 h-4 fill-current" />
+                            </span>
+                            <span
+                              style={{ backgroundColor: activeSlotMeta.color }}
+                              className={`px-3 py-1 rounded-full text-xs font-black shadow-xs ${activeSlotMeta.headerText}`}
+                            >
+                              From ₹{minPrice}
+                            </span>
+                          </div>
                         </div>
 
-                        <div className="mt-3">
-                          <p className="text-sm font-black text-neutral-900 leading-tight line-clamp-2">
-                            {cat.name}
-                          </p>
-                          <p className="text-[10.5px] font-bold text-[#6C0EAD] mt-1">
+                        {/* Middle Sample Bowl Chips + Bottom Action */}
+                        <div className="relative z-10 max-w-[65%] space-y-2">
+                          {catList.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {catList.slice(0, 2).map((b: any, bIdx: number) => (
+                                <span
+                                  key={b.ulid || bIdx}
+                                  className="px-2.5 py-1 rounded-lg bg-gray-100/90 text-[10px] font-bold text-neutral-700 truncate max-w-[140px]"
+                                >
+                                  {b.name}
+                                </span>
+                              ))}
+                              {catList.length > 2 && (
+                                <span className="px-2 py-1 rounded-lg bg-purple-50 text-[10px] font-extrabold text-[#6C0EAD]">
+                                  +{catList.length - 2} more
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          <p className="text-xs font-extrabold text-[#6C0EAD]">
                             Tap to view bowls →
                           </p>
+                        </div>
+
+                        {/* Enlarged Cropped Circular Bowl Image in Bottom-Right (matches Ref #2) */}
+                        <div className="pointer-events-none absolute -right-8 -bottom-14 sm:-right-10 sm:-bottom-16 w-44 h-44 sm:w-52 sm:h-52 rounded-full overflow-hidden shadow-lg bg-white border-4 border-white">
+                          <Image
+                            src={previewImg}
+                            alt={cat.name}
+                            fill
+                            className="object-cover scale-110"
+                          />
                         </div>
                       </motion.button>
                     );

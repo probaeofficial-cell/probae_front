@@ -26,7 +26,47 @@ export class CustomerApiError extends Error {
   }
 }
 
-async function customerFetch<T>(endpoint: string, options: CustomerFetchOptions = {}): Promise<T> {
+let customerRefreshPromise: Promise<string | null> | null = null;
+
+async function refreshCustomerAccessToken(): Promise<string | null> {
+  if (typeof window === "undefined") return null;
+  if (customerRefreshPromise) return customerRefreshPromise;
+
+  customerRefreshPromise = (async () => {
+    try {
+      const storedRefresh = localStorage.getItem("customer_refresh_token");
+      const res = await fetch(`${BASE_URL}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(storedRefresh ? { refresh_token: storedRefresh } : {}),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data?.access_token) {
+        localStorage.setItem("customer_token", data.access_token);
+        if (data.refresh_token) {
+          localStorage.setItem("customer_refresh_token", data.refresh_token);
+        }
+        window.dispatchEvent(new CustomEvent("customer-auth-changed"));
+        return data.access_token as string;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      customerRefreshPromise = null;
+    }
+  })();
+
+  return customerRefreshPromise;
+}
+
+async function customerFetch<T>(
+  endpoint: string,
+  options: CustomerFetchOptions = {},
+  hasRetried = false
+): Promise<T> {
   const url = `${BASE_URL}${endpoint}`;
   const headers = new Headers(options.headers || {});
 
@@ -48,6 +88,15 @@ async function customerFetch<T>(endpoint: string, options: CustomerFetchOptions 
 
   try {
     const response = await fetch(url, config);
+
+    if (response.status === 401 && !hasRetried && headers.has("Authorization")) {
+      const newToken = await refreshCustomerAccessToken();
+      if (newToken) {
+        const retryHeaders = new Headers(options.headers || {});
+        retryHeaders.set("Authorization", `Bearer ${newToken}`);
+        return customerFetch<T>(endpoint, { ...options, headers: retryHeaders }, true);
+      }
+    }
 
     if (!response.ok) {
       let errorMessage = `HTTP Error: ${response.status} ${response.statusText}`;
@@ -401,6 +450,11 @@ export const customerEndpoints = {
       meal_slot?: string;
       target_date?: string;
       delivery_address?: string;
+      latitude?: number;
+      longitude?: number;
+      location_id?: string;
+      save_location?: boolean;
+      location_label?: string;
       payment_method?: string;
       payment_reference?: string;
     },
@@ -412,11 +466,80 @@ export const customerEndpoints = {
   },
 
   /**
+   * Fetch System Settings (order window, delivery rates, kitchen status)
+   */
+  getSystemSettings: async (): Promise<Record<string, string>> => {
+    return await customerApi.get<Record<string, string>>("/settings/");
+  },
+
+  /**
+   * Fetch Authenticated Customer Saved Locations
+   */
+  getCustomerLocations: async (token: string): Promise<any> => {
+    return await customerApi.get<any>("/customers/me/locations", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  /**
+   * Save or Update a Customer Delivery Location
+   */
+  saveCustomerLocation: async (
+    payload: {
+      id?: string;
+      label: string;
+      address_line: string;
+      city?: string;
+      zone?: string;
+      pincode?: string;
+      latitude?: number | null;
+      longitude?: number | null;
+      is_default?: boolean;
+    },
+    token: string
+  ): Promise<any> => {
+    return await customerApi.post<any>("/customers/me/locations", payload, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  /**
+   * Delete a Customer Delivery Location
+   */
+  deleteCustomerLocation: async (locationId: string, token: string): Promise<any> => {
+    return await customerApi.del<any>(`/customers/me/locations/${encodeURIComponent(locationId)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  /**
    * Fetch Authenticated Customer Orders
    */
   getCustomerOrders: async (token: string): Promise<any> => {
     return await customerApi.get<any>("/customers/me/orders", {
       headers: { Authorization: `Bearer ${token}` },
     });
+  },
+
+  /**
+   * Fetch Authenticated Customer Persisted Cart
+   */
+  getCustomerCart: async (token: string): Promise<any> => {
+    return await customerApi.get<any>("/customers/me/cart", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  /**
+   * Persist Authenticated Customer Cart to Backend
+   */
+  saveCustomerCart: async (items: any[], token: string): Promise<any> => {
+    return await customerApi.put<any>(
+      "/customers/me/cart",
+      { items },
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
   },
 };

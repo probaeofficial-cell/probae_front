@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, PanInfo } from "framer-motion";
 import {
   ArrowLeft,
@@ -10,13 +11,17 @@ import {
   Check,
   CheckCircle2,
   ChevronsRight,
+  Clock,
   CreditCard,
+  FileText,
   Home,
   Landmark,
+  LocateFixed,
   MapPin,
   Minus,
   Plus,
   Salad,
+  ShieldCheck,
   ShoppingBag,
   Smartphone,
   Sparkles,
@@ -38,6 +43,68 @@ function getSlotColor(slot?: string): string {
   if (s.includes("snack")) return "#55C443";
   if (s.includes("din")) return "#7E3AF2";
   return "#F47835";
+}
+
+function getTomorrowISTDateStr(): string {
+  const now = new Date();
+  const istMs = now.getTime() + 5.5 * 60 * 60 * 1000 + 24 * 60 * 60 * 1000;
+  return new Date(istMs).toISOString().slice(0, 10);
+}
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function checkOrderWindow(settings: Record<string, string>) {
+  if (String(settings.KITCHEN_OFF || "").trim().toLowerCase() === "true") {
+    return {
+      isOpen: false,
+      label: "Kitchen Closed",
+      message: "The kitchen is currently closed for new pre-orders.",
+    };
+  }
+  const startStr = (settings.ORDER_WINDOW_START || "").trim();
+  const endStr = (settings.ORDER_WINDOW_END || "").trim();
+  if (!startStr || !endStr) {
+    return { isOpen: true, label: "Pre-orders Open", message: "" };
+  }
+  const [sh, sm] = startStr.split(":").map(Number);
+  const [eh, em] = endStr.split(":").map(Number);
+  if ([sh, sm, eh, em].some((n) => Number.isNaN(n))) {
+    return { isOpen: true, label: "Pre-orders Open", message: "" };
+  }
+  const now = new Date();
+  const istParts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
+    .format(now)
+    .split(":")
+    .map(Number);
+  const curMins = (istParts[0] || 0) * 60 + (istParts[1] || 0);
+  const startMins = sh * 60 + sm;
+  const endMins = eh * 60 + em;
+  const isOpen =
+    startMins <= endMins
+      ? curMins >= startMins && curMins <= endMins
+      : curMins >= startMins || curMins <= endMins;
+  return {
+    isOpen,
+    label: `Order Window: ${startStr} – ${endStr}`,
+    message: isOpen
+      ? ""
+      : `Orders are only accepted between ${startStr} and ${endStr}.`,
+  };
 }
 
 function SwipeableCartItem({
@@ -173,8 +240,9 @@ function SwipeableCartItem({
 }
 
 export default function AppCartPage() {
+  const router = useRouter();
   const { items, totalCount, totalAmount, updateQty, clear } = useCart();
-  const { token, profile, onboardingCompleted } = useCustomerSession();
+  const { token, profile, onboardingCompleted, logout } = useCustomerSession();
 
   const [step, setStep] = useState<"cart" | "checkout">("cart");
   const [email, setEmail] = useState("");
@@ -185,19 +253,67 @@ export default function AppCartPage() {
   const [pincode, setPincode] = useState("");
   const [addressLabel, setAddressLabel] = useState<"Home" | "Office" | "Others">("Home");
   const [setDefaultAddress, setSetDefaultAddress] = useState(true);
-  const [targetDate, setTargetDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const tomorrowStr = useMemo(() => getTomorrowISTDateStr(), []);
+  const [targetDate, setTargetDate] = useState(() => getTomorrowISTDateStr());
+  const [sysSettings, setSysSettings] = useState<Record<string, string>>({});
+  const [savedLocations, setSavedLocations] = useState<any[]>([]);
+  const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null);
+  const [pinnedCoords, setPinnedCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locatingGps, setLocatingGps] = useState(false);
   const [paymentChoice, setPaymentChoice] = useState<"UPI" | "CARD" | "NETBANKING" | "COD">("UPI");
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState<{ code: string; discountPct: number } | null>(
     null
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [paymentStage, setPaymentStage] = useState<"idle" | "awaiting" | "confirming">("idle");
   const [errorMsg, setErrorMsg] = useState("");
   const [orderResult, setOrderResult] = useState<any | null>(null);
+  const [confirmedAddress, setConfirmedAddress] = useState<{ label: string; text: string }>({
+    label: "Home",
+    text: "",
+  });
+  const [redirectSeconds, setRedirectSeconds] = useState(5);
   const [confirmTarget, setConfirmTarget] = useState<
     { type: "item"; item: CartItem } | { type: "clear" } | null
   >(null);
   const sliderTrackRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    customerEndpoints
+      .getSystemSettings()
+      .then((res) => {
+        if (res && typeof res === "object") {
+          setSysSettings(res);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    customerEndpoints
+      .getCustomerLocations(token)
+      .then((res: any) => {
+        const locs: any[] = res?.locations || [];
+        setSavedLocations(locs);
+        const def = locs.find((l) => l.is_default) || locs[0];
+        if (def && !addressLine) {
+          setSelectedLocationId(def.id);
+          setAddressLine(def.address_line || def.full_address || "");
+          setCity(def.city || "");
+          setZone(def.zone || "");
+          setPincode(def.pincode || "");
+          if (def.label === "Home" || def.label === "Office" || def.label === "Others") {
+            setAddressLabel(def.label);
+          }
+          if (def.latitude != null && def.longitude != null) {
+            setPinnedCoords({ lat: Number(def.latitude), lng: Number(def.longitude) });
+          }
+        }
+      })
+      .catch(() => {});
+  }, [token]);
 
   useEffect(() => {
     if (profile?.name && !profile.name.startsWith("Customer ") && !fullName) {
@@ -206,10 +322,10 @@ export default function AppCartPage() {
     if (profile?.email && !email) {
       setEmail(profile.email);
     }
-    if (profile?.address && !addressLine) {
+    if (profile?.address && !addressLine && savedLocations.length === 0) {
       setAddressLine(profile.address);
     }
-  }, [profile, fullName, email, addressLine]);
+  }, [profile, fullName, email, addressLine, savedLocations.length]);
 
   const cp = profile?.calorie_profile || {};
   const targetKcal = Number(cp.total || cp.probaeTarget || 1700);
@@ -231,7 +347,25 @@ export default function AppCartPage() {
     );
   }, [items]);
 
-  const deliveryCharge = totalAmount > 0 ? 20 : 0;
+  const orderWindowStatus = useMemo(() => checkOrderWindow(sysSettings), [sysSettings]);
+
+  const distanceKm = useMemo(() => {
+    if (!pinnedCoords) return null;
+    const kLat = Number(sysSettings.KITCHEN_LAT || 0);
+    const kLng = Number(sysSettings.KITCHEN_LNG || 0);
+    if (!kLat || !kLng) return null;
+    return haversineKm(kLat, kLng, pinnedCoords.lat, pinnedCoords.lng);
+  }, [pinnedCoords, sysSettings]);
+
+  const deliveryCharge = useMemo(() => {
+    if (totalAmount <= 0 || distanceKm === null) return 0;
+    const freeKm = Number(sysSettings.FREE_DELIVERY_KM || 0);
+    const perKm = Number(sysSettings.DELIVERY_CHARGE_PER_KM || 0);
+    if (perKm <= 0) return 0;
+    const billable = Math.max(0, distanceKm - freeKm);
+    return Math.round(billable * perKm * 100) / 100;
+  }, [totalAmount, distanceKm, sysSettings]);
+
   const promoDiscount = appliedPromo
     ? Math.round((totalAmount * appliedPromo.discountPct) / 100)
     : 0;
@@ -252,8 +386,32 @@ export default function AppCartPage() {
     }
   };
 
+  useEffect(() => {
+    if (!orderResult) return;
+    setRedirectSeconds(5);
+    const interval = setInterval(() => {
+      setRedirectSeconds((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          router.push("/app/orders");
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [orderResult, router]);
+
   const handleConfirmOrder = async () => {
     if (items.length === 0 || !token || isSubmitting) return;
+    if (!orderWindowStatus.isOpen) {
+      setErrorMsg(orderWindowStatus.message || "Orders are currently outside the order window.");
+      return;
+    }
+    if (!targetDate || targetDate < tomorrowStr) {
+      setErrorMsg("Only scheduled pre-orders for tomorrow or later dates are accepted.");
+      return;
+    }
 
     const fullAddressParts = [
       addressLine.trim(),
@@ -264,6 +422,7 @@ export default function AppCartPage() {
     const composedAddress = fullAddressParts.join(", ");
 
     setIsSubmitting(true);
+    setPaymentStage("awaiting");
     setErrorMsg("");
     triggerHaptic("impact");
 
@@ -271,6 +430,10 @@ export default function AppCartPage() {
       paymentChoice === "NETBANKING" ? "CARD" : paymentChoice;
 
     try {
+      // Brief awaiting payment approval animation before confirming order
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      setPaymentStage("confirming");
+
       const res = await customerEndpoints.createDirectOrder(
         {
           items: items.map((i) => ({
@@ -280,18 +443,34 @@ export default function AppCartPage() {
           })),
           target_date: targetDate,
           delivery_address: composedAddress || undefined,
+          latitude: pinnedCoords?.lat,
+          longitude: pinnedCoords?.lng,
+          location_id: selectedLocationId || undefined,
+          save_location: setDefaultAddress && Boolean(composedAddress),
+          location_label: addressLabel,
           payment_method: apiPaymentMethod,
         },
         token
       );
+      setConfirmedAddress({
+        label: addressLabel,
+        text: composedAddress || profile?.address || "Your saved delivery address",
+      });
       clear();
       setOrderResult(res);
       triggerHaptic("success");
     } catch (err: any) {
       triggerHaptic("error");
-      setErrorMsg(err?.message || "Could not place your order. Please try again.");
+      if (err?.status === 401) {
+        setErrorMsg("Your session expired. Redirecting to login...");
+        logout();
+        router.replace("/login?redirect=/app/cart");
+      } else {
+        setErrorMsg(err?.message || "Could not place your order. Please try again.");
+      }
     } finally {
       setIsSubmitting(false);
+      setPaymentStage("idle");
     }
   };
 
@@ -313,56 +492,141 @@ export default function AppCartPage() {
     >
       {orderResult ? (
         <motion.div
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="bg-white rounded-[28px] p-6 sm:p-8 shadow-xl border border-gray-100 text-center max-w-xl mx-auto"
+          initial={{ opacity: 0, scale: 0.96, y: 12 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: "easeOut" }}
+          className="bg-white rounded-[32px] overflow-hidden shadow-2xl border border-gray-100 max-w-md mx-auto mt-2"
         >
-          <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
-            <CheckCircle2 className="w-9 h-9" />
-          </div>
-          <span className="text-xs font-black uppercase tracking-widest text-emerald-600 block mb-1">
-            Order Confirmed
-          </span>
-          <h2 className="text-2xl font-black text-gray-900 mb-2">
-            Order #{orderResult.order_number}
-          </h2>
-          <p className="text-sm text-gray-600 mb-6">
-            <strong>{orderResult.bowl_name}</strong> • ₹{orderResult.total_price} (
-            {orderResult.payment_method})
-          </p>
-
-          {!orderResult.onboarding_completed && !onboardingCompleted ? (
-            <div className="rounded-3xl bg-gradient-to-br from-[#6C0EAD] to-[#581C87] text-white p-5 text-left mb-4 shadow-md">
-              <div className="flex items-center gap-1.5 text-[#FFD700] text-xs font-extrabold uppercase mb-1.5">
-                <Sparkles className="w-4 h-4" />
-                <span>Customize Future Bowls</span>
-              </div>
-              <p className="text-sm font-bold mb-4">
-                Complete your 2-minute onboarding to unlock customized calorie-calibrated bowls!
-              </p>
-              <div className="flex flex-col sm:flex-row gap-2.5">
-                <Link
-                  href="/profile-setup"
-                  className="flex-1 py-3 px-4 rounded-xl bg-[#F97316] text-white font-bold text-xs text-center"
-                >
-                  Complete Onboarding
-                </Link>
-                <Link
-                  href="/app"
-                  className="py-3 px-4 rounded-xl bg-white/15 text-white font-bold text-xs text-center"
-                >
-                  Back to Dashboard
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <Link
-              href="/app/orders"
-              className="inline-flex items-center justify-center px-6 py-3 rounded-2xl bg-[#6C0EAD] text-white font-bold text-sm"
+          {/* Green Hero Top with Wavy Lines & Curved Bottom Arc */}
+          <div className="relative bg-[#41A64E] text-white pt-7 pb-14 px-6 text-center overflow-hidden">
+            {/* Subtle Wavy Background Lines */}
+            <svg
+              className="absolute inset-x-0 bottom-10 w-full h-36 opacity-15 pointer-events-none"
+              viewBox="0 0 400 120"
+              preserveAspectRatio="none"
             >
-              View My Orders
-            </Link>
-          )}
+              <path d="M0 30 Q 40 10, 80 30 T 160 30 T 240 30 T 320 30 T 400 30" fill="none" stroke="white" strokeWidth="6" />
+              <path d="M0 55 Q 40 35, 80 55 T 160 55 T 240 55 T 320 55 T 400 55" fill="none" stroke="white" strokeWidth="6" />
+              <path d="M0 80 Q 40 60, 80 80 T 160 80 T 240 80 T 320 80 T 400 80" fill="none" stroke="white" strokeWidth="6" />
+            </svg>
+
+            {/* Probae Logo */}
+            <div className="relative z-10 flex justify-center mb-5">
+              <img
+                src="/images/logos/probae-logo-white.svg"
+                alt="Probae"
+                className="h-7 w-auto object-contain"
+              />
+            </div>
+
+            {/* White Scalloped Seal with Checkmark */}
+            <motion.div
+              initial={{ scale: 0.5, rotate: -15 }}
+              animate={{ scale: 1, rotate: 0 }}
+              transition={{ type: "spring", stiffness: 260, damping: 18 }}
+              className="relative z-10 w-16 h-16 mx-auto mb-3 flex items-center justify-center"
+            >
+              <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-md">
+                <path
+                  d="M50 3 L60 11 L73 8 L78 20 L91 23 L90 36 L98 46 L91 58 L95 70 L84 77 L82 90 L69 90 L60 98 L48 92 L36 98 L28 89 L15 90 L13 77 L3 69 L8 57 L2 46 L10 36 L9 23 L22 20 L27 8 L40 11 Z"
+                  fill="white"
+                />
+              </svg>
+              <Check className="w-7 h-7 text-[#41A64E] stroke-[3.5] absolute" />
+            </motion.div>
+
+            <h2 className="relative z-10 text-2xl font-black tracking-tight text-white">
+              Order Placed!
+            </h2>
+            <p className="relative z-10 text-xs font-semibold text-white/85 mt-1">
+              Order #{orderResult.order_number}
+            </p>
+
+            {/* White Curved Bottom Arc */}
+            <svg
+              className="absolute bottom-0 inset-x-0 w-full h-10 text-white"
+              viewBox="0 0 400 40"
+              preserveAspectRatio="none"
+            >
+              <path d="M0,0 Q200,45 400,0 L400,40 L0,40 Z" fill="currentColor" />
+            </svg>
+          </div>
+
+          {/* Probae Paper Bag + Popping Salad & Festive Ribbons */}
+          <div className="relative -mt-20 flex flex-col items-center px-6">
+            <div className="relative w-52 h-48 flex items-end justify-center">
+              {/* Festive Curly Ribbons */}
+              <motion.svg
+                initial={{ opacity: 0, y: 16, scale: 0.8 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ delay: 0.15, duration: 0.45 }}
+                viewBox="0 0 220 120"
+                className="absolute -top-4 inset-x-0 w-full h-28 pointer-events-none z-0"
+              >
+                <path d="M35 85 C15 70, 22 48, 45 58 C62 65, 58 82, 42 75 C28 69, 44 45, 70 55" fill="none" stroke="#F47835" strokeWidth="5.5" strokeLinecap="round" />
+                <path d="M90 75 C75 45, 105 32, 95 16 C88 5, 72 18, 86 30 C98 40, 112 22, 100 5" fill="none" stroke="#FAD038" strokeWidth="5.5" strokeLinecap="round" />
+                <path d="M135 72 C145 45, 122 35, 134 20 C142 10, 158 22, 145 36 C135 47, 152 55, 165 34" fill="none" stroke="#6C0EAD" strokeWidth="5.5" strokeLinecap="round" />
+                <path d="M172 82 C175 62, 195 58, 202 68 C208 77, 192 84, 188 72 C185 62, 200 50, 212 56" fill="none" stroke="#FAD038" strokeWidth="5" strokeLinecap="round" />
+              </motion.svg>
+
+              {/* Salad Ingredients Peeking Out */}
+              <motion.div
+                initial={{ y: 18, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ delay: 0.1, type: "spring", stiffness: 220, damping: 18 }}
+                className="absolute bottom-20 w-36 h-24 z-10 flex items-end justify-center overflow-hidden"
+              >
+                <img
+                  src="/images/salad-bowl-transparent.png"
+                  alt="Fresh Probae Bowl"
+                  className="w-36 h-36 object-contain translate-y-6 drop-shadow-sm"
+                />
+              </motion.div>
+
+              {/* Kraft Paper Bag */}
+              <motion.div
+                initial={{ y: 14, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ duration: 0.3 }}
+                className="relative z-20 w-44 h-28 rounded-b-xl rounded-t-sm bg-gradient-to-b from-[#D2A16E] to-[#B98552] shadow-[0_10px_24px_rgba(0,0,0,0.16)] flex flex-col items-center justify-between pt-2 pb-3 px-3 border-t-2 border-[#E2B98B]"
+              >
+                {/* Bag Handle */}
+                <div className="w-12 h-5 border-b-[3px] border-x-[2px] border-[#9A683B] rounded-b-full opacity-75" />
+                {/* Probae Mark on Bag */}
+                <div className="w-full flex justify-end pr-1">
+                  <span className="text-white/95 font-black italic text-xs tracking-tight">
+                    probae
+                  </span>
+                </div>
+              </motion.div>
+            </div>
+          </div>
+
+          {/* Delivery Details & Redirect CTA */}
+          <div className="px-7 pt-5 pb-7 text-left">
+            <p className="text-xs font-extrabold text-neutral-900">Arriving Soon to</p>
+            <p className="text-sm font-black text-[#6C0EAD] mt-0.5">
+              {confirmedAddress.label},
+            </p>
+            <p className="text-xs font-medium text-neutral-500 leading-relaxed mt-0.5 line-clamp-2">
+              {confirmedAddress.text}
+            </p>
+
+            {/* Orange Redirecting CTA */}
+            <div className="mt-5 w-full rounded-2xl bg-[#F47835] p-1.5 pl-4 flex items-center justify-between gap-2 shadow-lg shadow-orange-500/20">
+              <div className="text-white leading-tight">
+                <p className="text-[11px] font-semibold text-white/90">Redirecting to</p>
+                <p className="text-xs font-extrabold">in {redirectSeconds} secs</p>
+              </div>
+              <Link
+                href="/app/orders"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/25 hover:bg-white/35 text-white text-xs font-extrabold transition shrink-0"
+              >
+                <FileText className="w-4 h-4" />
+                <span>Orders Page</span>
+              </Link>
+            </div>
+          </div>
         </motion.div>
       ) : items.length === 0 ? (
         <div className="bg-white rounded-[28px] p-10 shadow-lg border border-gray-100 text-center max-w-lg mx-auto">
@@ -569,22 +833,161 @@ export default function AppCartPage() {
                       </div>
                       <div className="bg-white rounded-2xl border border-gray-200 px-3.5 py-2.5">
                         <label className="block text-[10px] font-bold text-neutral-400 mb-0.5">
-                          Delivery Date
+                          Pre-order Delivery Date (Tomorrow+)
                         </label>
                         <input
                           type="date"
                           value={targetDate}
-                          min={new Date().toISOString().slice(0, 10)}
+                          min={tomorrowStr}
                           onChange={(e) => setTargetDate(e.target.value)}
                           className="w-full text-xs font-semibold text-neutral-900 focus:outline-none bg-transparent"
                         />
                       </div>
                     </div>
+
+                    {/* Order Window Status Banner */}
+                    <div
+                      className={`rounded-2xl px-3.5 py-2.5 text-xs font-bold flex items-center justify-between gap-2 border ${
+                        orderWindowStatus.isOpen
+                          ? "bg-emerald-50/70 border-emerald-200 text-emerald-800"
+                          : "bg-red-50 border-red-200 text-red-700"
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        <span>{orderWindowStatus.label}</span>
+                      </span>
+                      <span className="text-[10px] font-black uppercase tracking-wider">
+                        {orderWindowStatus.isOpen ? "Open" : "Closed"}
+                      </span>
+                    </div>
                   </div>
 
-                  {/* Shipping Address */}
+                  {/* Shipping Address & Saved Locations */}
                   <div className="space-y-2.5">
-                    <h3 className="text-sm font-extrabold text-neutral-900">Shipping Address</h3>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-extrabold text-neutral-900">Shipping Address</h3>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!navigator.geolocation) {
+                            setErrorMsg("Geolocation is not supported in this browser.");
+                            return;
+                          }
+                          setLocatingGps(true);
+                          navigator.geolocation.getCurrentPosition(
+                            (pos) => {
+                              setPinnedCoords({
+                                lat: Number(pos.coords.latitude.toFixed(6)),
+                                lng: Number(pos.coords.longitude.toFixed(6)),
+                              });
+                              setLocatingGps(false);
+                              triggerHaptic("success");
+                            },
+                            () => {
+                              setLocatingGps(false);
+                              setErrorMsg("Could not read your GPS location. Location pinning is optional.");
+                            },
+                            { enableHighAccuracy: true, timeout: 8000 }
+                          );
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6C0EAD] hover:underline cursor-pointer"
+                      >
+                        <LocateFixed className="w-3.5 h-3.5" />
+                        <span>{locatingGps ? "Locating..." : pinnedCoords ? "Update Pin" : "Pin Location (Optional)"}</span>
+                      </button>
+                    </div>
+
+                    {/* Saved Locations Chips */}
+                    {savedLocations.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {savedLocations.map((loc) => {
+                          const isSel = selectedLocationId === loc.id;
+                          return (
+                            <div
+                              key={loc.id}
+                              className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
+                                isSel
+                                  ? "bg-[#6C0EAD] text-white border-[#6C0EAD]"
+                                  : "bg-white text-neutral-700 border-gray-200 hover:border-purple-300"
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedLocationId(loc.id);
+                                  setAddressLine(loc.address_line || loc.full_address || "");
+                                  setCity(loc.city || "");
+                                  setZone(loc.zone || "");
+                                  setPincode(loc.pincode || "");
+                                  if (loc.label === "Home" || loc.label === "Office" || loc.label === "Others") {
+                                    setAddressLabel(loc.label);
+                                  }
+                                  if (loc.latitude != null && loc.longitude != null) {
+                                    setPinnedCoords({ lat: Number(loc.latitude), lng: Number(loc.longitude) });
+                                  } else {
+                                    setPinnedCoords(null);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <MapPin className="w-3 h-3" />
+                                <span>{loc.label}</span>
+                              </button>
+                              {loc.id !== "default" && token && (
+                                <button
+                                  type="button"
+                                  aria-label={`Remove ${loc.label}`}
+                                  onClick={async () => {
+                                    try {
+                                      const res = await customerEndpoints.deleteCustomerLocation(loc.id, token);
+                                      setSavedLocations(res?.locations || []);
+                                      if (isSel) setSelectedLocationId(null);
+                                    } catch {}
+                                  }}
+                                  className={`p-0.5 rounded-full cursor-pointer ${
+                                    isSel ? "hover:bg-white/20 text-white" : "hover:bg-gray-100 text-neutral-400"
+                                  }`}
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedLocationId(null);
+                            setAddressLine("");
+                            setCity("");
+                            setZone("");
+                            setPincode("");
+                            setPinnedCoords(null);
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border border-dashed border-purple-300 text-[#6C0EAD] bg-purple-50/50 hover:bg-purple-50 cursor-pointer"
+                        >
+                          + New Location
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Optional Pinned Coordinates Pill */}
+                    {pinnedCoords && (
+                      <div className="flex items-center justify-between gap-2 bg-purple-50/70 border border-purple-100 rounded-xl px-3 py-1.5 text-[11px] font-semibold text-[#6C0EAD]">
+                        <span>
+                          Location pinned ({pinnedCoords.lat.toFixed(4)}, {pinnedCoords.lng.toFixed(4)})
+                          {distanceKm !== null ? ` • ${distanceKm.toFixed(1)} km from kitchen` : ""}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setPinnedCoords(null)}
+                          className="text-[10px] font-extrabold text-neutral-500 hover:text-red-600 cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    )}
                     <input
                       type="text"
                       value={fullName}
@@ -723,7 +1126,7 @@ export default function AppCartPage() {
                       type="text"
                       value={promoInput}
                       onChange={(e) => setPromoInput(e.target.value)}
-                      placeholder="WELCOME20"
+                      placeholder="Enter code (e.g. WELCOME20)"
                       className="flex-1 min-w-0 text-xs font-semibold text-neutral-900 focus:outline-none bg-transparent"
                     />
                     <button
@@ -770,6 +1173,12 @@ export default function AppCartPage() {
                     </div>
                   </div>
 
+                  {!orderWindowStatus.isOpen && (
+                    <p className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                      {orderWindowStatus.message}
+                    </p>
+                  )}
+
                   {errorMsg && (
                     <p className="text-xs font-bold text-red-600 bg-red-50 rounded-xl px-3 py-2">
                       {errorMsg}
@@ -779,19 +1188,25 @@ export default function AppCartPage() {
                   {/* Interactive Slide to Pay CTA */}
                   <div
                     ref={sliderTrackRef}
-                    className="relative w-full h-14 rounded-2xl bg-[#6C0EAD] p-1.5 flex items-center overflow-hidden shadow-lg select-none"
+                    className={`relative w-full h-14 rounded-2xl p-1.5 flex items-center overflow-hidden shadow-lg select-none ${
+                      orderWindowStatus.isOpen ? "bg-[#6C0EAD]" : "bg-gray-300"
+                    }`}
                   >
                     <motion.div
-                      drag={!isSubmitting ? "x" : false}
+                      drag={!isSubmitting && orderWindowStatus.isOpen ? "x" : false}
                       dragConstraints={{ left: 0, right: 200 }}
                       dragElastic={0.05}
                       dragSnapToOrigin
                       onDragEnd={(_e, info) => {
-                        if (info.offset.x > 120) {
+                        if (orderWindowStatus.isOpen && info.offset.x > 120) {
                           handleConfirmOrder();
                         }
                       }}
-                      className="relative z-10 w-11 h-11 rounded-xl bg-white text-[#6C0EAD] flex items-center justify-center shadow-md cursor-grab active:cursor-grabbing shrink-0"
+                      className={`relative z-10 w-11 h-11 rounded-xl bg-white flex items-center justify-center shadow-md shrink-0 ${
+                        orderWindowStatus.isOpen
+                          ? "text-[#6C0EAD] cursor-grab active:cursor-grabbing"
+                          : "text-gray-400 cursor-not-allowed"
+                      }`}
                     >
                       {isSubmitting ? (
                         <BowlLoader className="w-5 h-5 text-[#6C0EAD]" />
@@ -803,10 +1218,12 @@ export default function AppCartPage() {
                     <button
                       type="button"
                       onClick={handleConfirmOrder}
-                      disabled={isSubmitting}
-                      className="flex-1 text-center text-white font-extrabold text-sm tracking-tight cursor-pointer pr-4"
+                      disabled={isSubmitting || !orderWindowStatus.isOpen}
+                      className="flex-1 text-center text-white font-extrabold text-sm tracking-tight cursor-pointer pr-4 disabled:cursor-not-allowed"
                     >
-                      {isSubmitting
+                      {!orderWindowStatus.isOpen
+                        ? "Order Window Closed"
+                        : isSubmitting
                         ? "Confirming Order..."
                         : `Slide to Pay  |  ₹${grandTotal.toFixed(2)}`}
                     </button>
@@ -871,6 +1288,72 @@ export default function AppCartPage() {
                 >
                   Yes, Remove
                 </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {/* Awaiting Payment Approval Loader Overlay */}
+      <AnimatePresence>
+        {paymentStage !== "idle" && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[120] bg-[#6C0EAD]/40 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.92, y: 14 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92, y: 14 }}
+              transition={{ duration: 0.22 }}
+              className="w-full max-w-xs sm:max-w-sm bg-white rounded-[32px] p-7 shadow-2xl text-center border border-purple-100"
+            >
+              <div className="relative w-20 h-20 mx-auto mb-5 flex items-center justify-center">
+                <motion.span
+                  animate={{ scale: [1, 1.25, 1], opacity: [0.35, 0.1, 0.35] }}
+                  transition={{ repeat: Infinity, duration: 1.6, ease: "easeInOut" }}
+                  className="absolute inset-0 rounded-full bg-[#6C0EAD]"
+                />
+                <div className="relative w-16 h-16 rounded-full bg-purple-50 border-2 border-[#6C0EAD]/20 flex items-center justify-center">
+                  <BowlLoader className="w-8 h-8 text-[#6C0EAD]" />
+                </div>
+              </div>
+
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-[#41A64E] text-[11px] font-extrabold mb-2">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Secure Checkout</span>
+              </span>
+
+              <h3 className="text-lg font-black text-neutral-900">
+                {paymentStage === "awaiting"
+                  ? "Awaiting Payment Approval"
+                  : "Confirming Your Order"}
+              </h3>
+              <p className="text-xs text-neutral-500 mt-1.5 leading-relaxed">
+                {paymentStage === "awaiting"
+                  ? `Verifying ₹${grandTotal.toFixed(2)} via ${paymentChoice === "NETBANKING" ? "Netbanking" : paymentChoice}. Please do not close this window...`
+                  : "Sending your fresh bowls to the kitchen..."}
+              </p>
+
+              {/* Progress Bar */}
+              <div className="mt-5 w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                <motion.div
+                  initial={{ width: "15%" }}
+                  animate={{ width: paymentStage === "awaiting" ? "65%" : "95%" }}
+                  transition={{ duration: 0.9, ease: "easeOut" }}
+                  className="h-full bg-gradient-to-r from-[#6C0EAD] via-[#F47835] to-[#41A64E] rounded-full"
+                />
+              </div>
+
+              <div className="mt-3 flex items-center justify-between text-[10px] font-bold text-neutral-400">
+                <span className="text-[#6C0EAD]">Initiated</span>
+                <span className={paymentStage === "confirming" ? "text-[#41A64E]" : "text-[#F47835]"}>
+                  Approval
+                </span>
+                <span className={paymentStage === "confirming" ? "text-[#41A64E]" : ""}>
+                  Placed
+                </span>
               </div>
             </motion.div>
           </motion.div>

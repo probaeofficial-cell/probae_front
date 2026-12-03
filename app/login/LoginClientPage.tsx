@@ -170,6 +170,9 @@ export default function LoginClientPage() {
 
       if (res && res.access_token) {
         localStorage.setItem("customer_token", res.access_token);
+        if (res.refresh_token) {
+          localStorage.setItem("customer_refresh_token", res.refresh_token);
+        }
         localStorage.setItem("customer_phone", cleanPhone);
         window.dispatchEvent(new CustomEvent("customer-auth-changed"));
       }

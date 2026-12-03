@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { customerEndpoints } from "./customerApiService";
 
 const CART_STORAGE_KEY = "probae_direct_cart_v1";
 
@@ -36,10 +37,55 @@ export function readCart(): CartItem[] {
   }
 }
 
-function writeCart(items: CartItem[]) {
+let pendingSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let hasHydratedToken: string | null = null;
+let hydrateInFlight = false;
+
+function scheduleBackendCartSync(items: CartItem[]) {
+  if (typeof window === "undefined") return;
+  const token = localStorage.getItem("customer_token");
+  if (!token) return;
+  if (pendingSyncTimer) clearTimeout(pendingSyncTimer);
+  pendingSyncTimer = setTimeout(() => {
+    customerEndpoints.saveCustomerCart(items, token).catch(() => {});
+  }, 250);
+}
+
+function writeCart(items: CartItem[], syncToBackend = true) {
   if (typeof window === "undefined") return;
   localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
   window.dispatchEvent(new CustomEvent("probae-cart-changed"));
+  if (syncToBackend) {
+    scheduleBackendCartSync(items);
+  }
+}
+
+export async function hydrateCartFromBackend() {
+  if (typeof window === "undefined" || hydrateInFlight) return;
+  const token = localStorage.getItem("customer_token");
+  if (!token) {
+    hasHydratedToken = null;
+    return;
+  }
+  if (hasHydratedToken === token) return;
+
+  hydrateInFlight = true;
+  try {
+    const localItems = readCart();
+    if (localItems.length === 0) {
+      const res = await customerEndpoints.getCustomerCart(token);
+      if (Array.isArray(res?.items) && res.items.length > 0) {
+        writeCart(res.items, false);
+      }
+    } else {
+      await customerEndpoints.saveCustomerCart(localItems, token);
+    }
+    hasHydratedToken = token;
+  } catch {
+    // Ignore transient network errors
+  } finally {
+    hydrateInFlight = false;
+  }
 }
 
 export function addBowlToCart(
@@ -111,11 +157,18 @@ export function useCart() {
 
   useEffect(() => {
     sync();
+    hydrateCartFromBackend();
+    const onAuthChange = () => {
+      hasHydratedToken = null;
+      hydrateCartFromBackend();
+    };
     window.addEventListener("probae-cart-changed", sync);
     window.addEventListener("storage", sync);
+    window.addEventListener("customer-auth-changed", onAuthChange);
     return () => {
       window.removeEventListener("probae-cart-changed", sync);
       window.removeEventListener("storage", sync);
+      window.removeEventListener("customer-auth-changed", onAuthChange);
     };
   }, [sync]);
 

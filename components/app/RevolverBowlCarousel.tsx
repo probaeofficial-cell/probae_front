@@ -2,8 +2,10 @@
 
 import React, { useCallback, useEffect, useRef } from "react";
 import Image from "next/image";
+import { Heart } from "lucide-react";
 import { MealSlotConfig } from "./MealSlotAssets";
 import { roundTo9 } from "@/lib/cartStore";
+import { useWishlist } from "@/lib/wishlistStore";
 import { triggerHaptic } from "@/lib/haptics";
 
 export const DEFAULT_BOWL_IMAGE = "/images/default-bowl.jpg";
@@ -26,6 +28,7 @@ export function RevolverBowlCarousel({
   const containerRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const rafRef = useRef<number | null>(null);
+  const { isLiked, toggle: toggleWishlist } = useWishlist();
 
   const applyRevolverTransforms = useCallback(() => {
     const container = containerRef.current;
@@ -135,12 +138,27 @@ export function RevolverBowlCarousel({
               </div>
 
               <div className="flex flex-col items-end gap-2 shrink-0">
-                <span
-                  style={{ backgroundColor: slotMeta.color }}
-                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${slotMeta.headerText}`}
-                >
-                  From ₹{bowlPrice}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      triggerHaptic("selection");
+                      toggleWishlist(bowl);
+                    }}
+                    style={{ color: slotMeta.color }}
+                    className="w-6 h-6 rounded-full border border-current/30 bg-white flex items-center justify-center hover:scale-110 transition cursor-pointer"
+                    aria-label="Like bowl"
+                  >
+                    <Heart className={`w-3 h-3 ${isLiked(bowlKey) ? "fill-current" : ""}`} />
+                  </button>
+                  <span
+                    style={{ backgroundColor: slotMeta.color }}
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${slotMeta.headerText}`}
+                  >
+                    From ₹{bowlPrice}
+                  </span>
+                </div>
                 <div className="relative w-20 h-20 rounded-full overflow-hidden border-2 border-gray-100 shadow-sm bg-white">
                   <Image src={imgSrc} alt={bowl.name} fill className="object-cover" />
                 </div>

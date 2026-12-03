@@ -298,8 +298,6 @@ function ProfileSetupContent() {
       ? "bg-[#FAF6EB] text-neutral-900"
       : screen === 8
       ? "bg-[#EAF7EE] text-neutral-900"
-      : screen === 11
-      ? "bg-gradient-to-b from-[#41A64E] to-[#15803D] text-white"
       : "bg-white text-neutral-900";
 
   const stepProgressPct = screen === 0 ? 0 : screen >= 11 ? 100 : Math.round((screen / 10) * 100);
@@ -909,34 +907,82 @@ function ProfileSetupContent() {
 
         {/* ================= SCREEN 11: COMPLETE ================= */}
         {screen === 11 && (
-          <div className="flex-1 flex flex-col justify-between p-6 text-center">
-            <OnboardingHeader
-              title="Onboarding Complete"
-              showStepBadge={false}
-              variant="green"
-            />
-            <div className="flex-1 flex flex-col items-center justify-center">
-              <div className="w-14 h-14 rounded-full bg-white text-2xl flex items-center justify-center mb-4 shadow-md">
-                👏
+          <div className="flex-1 flex flex-col justify-between px-6 pb-8 bg-white text-center relative">
+            {/* Top-left circular back button on white area */}
+            <button
+              type="button"
+              onClick={() => setScreen(10)}
+              aria-label="Go back"
+              className="absolute top-[max(2.75rem,calc(env(safe-area-inset-top)+0.75rem))] sm:top-6 left-5 w-8 h-8 rounded-full border-2 border-neutral-800 text-neutral-800 bg-white flex items-center justify-center hover:bg-neutral-50 transition cursor-pointer z-20"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+
+            {/* Centered Vertical Green Banner Card (flush to top) */}
+            <div className="flex-1 flex flex-col items-center">
+              <div
+                style={{
+                  background: "linear-gradient(180deg, #4AB857 0%, #379A43 100%)",
+                }}
+                className="w-full max-w-[270px] sm:max-w-[300px] rounded-b-[28px] pt-[max(3.5rem,calc(env(safe-area-inset-top)+1.5rem))] sm:pt-10 px-5 flex flex-col items-center justify-between shadow-xl overflow-hidden flex-1 max-h-[520px]"
+              >
+                <div className="flex flex-col items-center">
+                  <h2 className="text-lg font-extrabold text-white leading-tight">
+                    Onboarding
+                    <br />
+                    Complete
+                  </h2>
+                  {/* Double Yellow Wavy Underline */}
+                  <svg
+                    width="88"
+                    height="14"
+                    viewBox="0 0 88 14"
+                    fill="none"
+                    className="mt-2 mb-7"
+                  >
+                    <path
+                      d="M2 4C8 1 13 1 19 4C25 7 30 7 36 4C42 1 47 1 53 4C59 7 64 7 70 4C76 1 81 1 86 4"
+                      stroke="#FDE047"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M2 10C8 7 13 7 19 10C25 13 30 13 36 10C42 7 47 7 53 10C59 13 64 13 70 10C76 7 81 7 86 10"
+                      stroke="#FDE047"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+
+                  {/* White Clap Badge */}
+                  <div className="w-16 h-16 rounded-full bg-white text-3xl flex items-center justify-center mb-5 shadow-md ring-4 ring-white/25">
+                    👏
+                  </div>
+
+                  <p className="text-base font-bold text-white/95">You’re all set,</p>
+                  <h3 className="text-3xl font-black text-white mt-0.5 tracking-tight">
+                    {name.trim() || "Friend"}
+                  </h3>
+                </div>
+
+                {/* Transparent Salad Bowl Illustration flush at bottom of green banner */}
+                <img
+                  src="/images/salad-bowl-transparent.png"
+                  alt="Fresh Probae Salad"
+                  className="w-full max-w-[260px] max-h-44 object-contain object-bottom mt-4 -mb-2 drop-shadow-lg"
+                />
               </div>
-              <p className="text-lg font-bold text-white/90">You’re all set,</p>
-              <h2 className="text-3xl font-black text-white mt-1 mb-6">
-                {name.trim() || "Friend"}
-              </h2>
-              <img
-                src="/images/client-bottom-salad-hd.webp"
-                alt="Fresh Probae Salad"
-                className="w-full max-w-[260px] max-h-44 object-contain drop-shadow-xl"
-              />
             </div>
-            <div className="pb-2">
+
+            {/* Bottom Purple CTA on White Canvas */}
+            <div className="pt-6 max-w-sm w-full mx-auto">
               <button
                 type="button"
                 onClick={() => {
                   triggerHaptic("success");
                   router.push(fromPlan ? "/onboarding?verified=true" : "/app");
                 }}
-                className="w-full py-4 rounded-2xl bg-[#6C0EAD] hover:bg-[#580b92] text-white font-bold text-base shadow-lg transition cursor-pointer"
+                className="w-full py-4 rounded-2xl bg-[#6C0EAD] hover:bg-[#580b92] text-white font-bold text-base shadow-lg transition cursor-pointer active:scale-[0.99]"
               >
                 {fromPlan ? "Continue to My Plan" : "Start Exploring Bowls"}
               </button>

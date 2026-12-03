@@ -1,13 +1,16 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
   Bug,
+  Camera,
   CheckCircle2,
+  Heart,
   HelpCircle,
   MapPin,
   Pencil,
@@ -17,7 +20,10 @@ import {
 } from "lucide-react";
 import { CustomerAppShell } from "@/components/app/CustomerAppShell";
 import { BowlLoader } from "@/components/admin/BowlLoader";
+import { DEFAULT_BOWL_IMAGE } from "@/components/app/RevolverBowlCarousel";
 import { useCustomerSession } from "@/lib/useCustomerSession";
+import { useWishlist } from "@/lib/wishlistStore";
+import { useCart, roundTo9 } from "@/lib/cartStore";
 import { customerEndpoints } from "@/lib/customerApiService";
 import { triggerHaptic } from "@/lib/haptics";
 
@@ -42,11 +48,51 @@ function WavyLines({ color = "#F47835" }: { color?: string }) {
 
 export default function CustomerProfilePage() {
   const { token, profile, phone, onboardingCompleted, logout, refresh } = useCustomerSession();
+  const { items: wishlistItems, count: wishlistCount, toggle: toggleWishlist } = useWishlist();
+  const { addBowl } = useCart();
 
   const [mode, setMode] = useState<"view" | "edit">("view");
-  const [expandedPanel, setExpandedPanel] = useState<"addresses" | "coupons" | "faqs" | null>(
-    null
-  );
+  const [expandedPanel, setExpandedPanel] = useState<
+    "wishlist" | "addresses" | "coupons" | "faqs" | null
+  >(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      setAvatarUrl(localStorage.getItem("probae_profile_avatar_v1"));
+    } catch {}
+  }, []);
+
+  const handleAvatarSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new window.Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const size = 256;
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        try {
+          localStorage.setItem("probae_profile_avatar_v1", dataUrl);
+          window.dispatchEvent(new CustomEvent("probae-avatar-changed"));
+        } catch {}
+        setAvatarUrl(dataUrl);
+        triggerHaptic("success");
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Editable fields populated from onboarded profile
   const [fullName, setFullName] = useState("");
@@ -136,6 +182,13 @@ export default function CustomerProfilePage() {
         </div>
       }
     >
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleAvatarSelected}
+        className="hidden"
+      />
       <AnimatePresence mode="wait">
         {mode === "view" ? (
           /* ── PROFILE OVERVIEW VIEW ──────────────────────────────────── */
@@ -159,19 +212,28 @@ export default function CustomerProfilePage() {
 
               <div className="px-6 pb-6 -mt-14 relative z-10 flex flex-col items-center text-center">
                 <div className="relative">
-                  <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#EDE9FE] to-[#DDD6FE] border-4 border-white shadow-lg flex items-center justify-center text-3xl font-black text-[#6C0EAD]">
-                    {displayName.charAt(0).toUpperCase()}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-24 h-24 rounded-full bg-gradient-to-br from-[#EDE9FE] to-[#DDD6FE] border-4 border-white shadow-lg flex items-center justify-center text-3xl font-black text-[#6C0EAD] overflow-hidden cursor-pointer group"
+                    title="Tap to change profile photo"
+                  >
+                    {avatarUrl ? (
+                      <img src={avatarUrl} alt={displayName} className="w-full h-full object-cover" />
+                    ) : (
+                      displayName.charAt(0).toUpperCase()
+                    )}
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
                       triggerHaptic("selection");
-                      setMode("edit");
+                      fileInputRef.current?.click();
                     }}
                     className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-[#F47835] text-white flex items-center justify-center shadow-md border-2 border-white cursor-pointer hover:scale-105 transition"
-                    aria-label="Edit profile"
+                    aria-label="Change profile photo"
                   >
-                    <Pencil className="w-3.5 h-3.5" />
+                    <Camera className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
@@ -241,6 +303,102 @@ export default function CustomerProfilePage() {
                 </span>
                 <ArrowRight className="w-4 h-4 text-neutral-400" />
               </Link>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setExpandedPanel((p) => (p === "wishlist" ? null : "wishlist"))
+                }
+                className="w-full bg-white hover:bg-gray-50 rounded-2xl px-4 py-3.5 border border-gray-100 shadow-xs flex items-center justify-between text-left cursor-pointer transition"
+              >
+                <span className="inline-flex items-center gap-3 text-sm font-bold text-neutral-800">
+                  <Heart className="w-4 h-4 text-[#F47835] fill-[#F47835]" />
+                  <span>Liked Bowls &amp; Wishlist</span>
+                  {wishlistCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-orange-50 text-[#F47835] text-[10px] font-black">
+                      {wishlistCount}
+                    </span>
+                  )}
+                </span>
+                <ArrowRight className="w-4 h-4 text-neutral-400" />
+              </button>
+
+              {expandedPanel === "wishlist" && (
+                <div className="bg-white rounded-2xl p-3.5 border border-orange-100 space-y-2.5">
+                  <div className="flex justify-end">
+                    <Link
+                      href="/app/wishlist"
+                      className="text-[11px] font-extrabold text-[#6C0EAD] hover:underline"
+                    >
+                      Open Full Wishlist →
+                    </Link>
+                  </div>
+                  {wishlistItems.length === 0 ? (
+                    <p className="text-xs text-neutral-500 text-center py-2">
+                      No liked bowls yet. Tap the heart icon on any bowl to save it here!
+                    </p>
+                  ) : (
+                    wishlistItems.map((w) => (
+                      <div
+                        key={w.ulid}
+                        className="flex items-center justify-between gap-3 p-2 rounded-xl bg-gray-50/70 border border-gray-100"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="relative w-11 h-11 rounded-full overflow-hidden border border-gray-200 bg-white shrink-0">
+                            <Image
+                              src={w.image_url || DEFAULT_BOWL_IMAGE}
+                              alt={w.name}
+                              fill
+                              className="object-cover"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-extrabold text-neutral-900 truncate">
+                              {w.name}
+                            </p>
+                            <p className="text-[10px] text-neutral-500">
+                              ₹{roundTo9(w.price)} • {w.calories || 320} kcal
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic("impact");
+                              addBowl(
+                                {
+                                  ulid: w.ulid,
+                                  name: w.name,
+                                  price: w.price,
+                                  image_url: w.image_url,
+                                  macros: { calories: w.calories },
+                                },
+                                1,
+                                onboardingCompleted ? "customized" : "standard"
+                              );
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-[#41A64E] text-white text-[10px] font-bold cursor-pointer"
+                          >
+                            + Add
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic("selection");
+                              toggleWishlist(w);
+                            }}
+                            className="w-7 h-7 rounded-lg bg-orange-50 text-[#F47835] flex items-center justify-center cursor-pointer"
+                            aria-label="Remove from wishlist"
+                          >
+                            <Heart className="w-3.5 h-3.5 fill-current" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
 
               <button
                 type="button"
@@ -372,8 +530,30 @@ export default function CustomerProfilePage() {
               <div className="px-5 pb-6 -mt-12 relative z-10 space-y-4">
                 <div className="bg-white rounded-3xl p-5 shadow-md text-center max-w-[260px] mx-auto">
                   <h2 className="text-lg font-black text-[#6C0EAD] mb-3">Edit Profile</h2>
-                  <div className="w-20 h-20 rounded-full bg-gradient-to-br from-[#EDE9FE] to-[#DDD6FE] border-4 border-white shadow-md flex items-center justify-center text-2xl font-black text-[#6C0EAD] mx-auto">
-                    {(fullName || displayName).charAt(0).toUpperCase()}
+                  <div className="relative w-20 h-20 mx-auto">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="w-20 h-20 rounded-full bg-gradient-to-br from-[#EDE9FE] to-[#DDD6FE] border-4 border-white shadow-md flex items-center justify-center text-2xl font-black text-[#6C0EAD] overflow-hidden cursor-pointer"
+                    >
+                      {avatarUrl ? (
+                        <img
+                          src={avatarUrl}
+                          alt={fullName || displayName}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        (fullName || displayName).charAt(0).toUpperCase()
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="absolute bottom-0 right-0 w-6 h-6 rounded-full bg-[#F47835] text-white flex items-center justify-center shadow border-2 border-white cursor-pointer"
+                      aria-label="Upload avatar"
+                    >
+                      <Pencil className="w-3 h-3" />
+                    </button>
                   </div>
                 </div>
 

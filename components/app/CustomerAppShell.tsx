@@ -15,10 +15,13 @@ import {
   Sparkles,
   CheckCircle2,
   AlertCircle,
+  Heart,
 } from "lucide-react";
 import { useCustomerSession } from "@/lib/useCustomerSession";
 import { useCart } from "@/lib/cartStore";
 import { BowlLoader } from "@/components/admin/BowlLoader";
+
+let cachedAvatarUrl: string | null | undefined = undefined;
 
 interface CustomerAppShellProps {
   children: React.ReactNode;
@@ -38,11 +41,30 @@ export function CustomerAppShell({
   const { totalCount } = useCart();
   const [menuOpen, setMenuOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(() =>
+    cachedAvatarUrl !== undefined ? cachedAvatarUrl : null
+  );
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setPendingHref(null);
   }, [pathname]);
+
+  useEffect(() => {
+    const syncAvatar = () => {
+      try {
+        const val = localStorage.getItem("probae_profile_avatar_v1");
+        cachedAvatarUrl = val;
+        setAvatarUrl(val);
+      } catch {
+        cachedAvatarUrl = null;
+        setAvatarUrl(null);
+      }
+    };
+    syncAvatar();
+    window.addEventListener("probae-avatar-changed", syncAvatar);
+    return () => window.removeEventListener("probae-avatar-changed", syncAvatar);
+  }, []);
 
   useEffect(() => {
     if (!isLoading && !isLoggedIn) {
@@ -135,7 +157,13 @@ export function CustomerAppShell({
                 aria-label="User profile"
                 className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 border border-white/30 flex items-center justify-center relative cursor-pointer transition"
               >
-                <User className="w-4 h-4 text-white" />
+                <span className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt={displayName} className="w-full h-full object-cover" />
+                  ) : (
+                    <User className="w-4 h-4 text-white" />
+                  )}
+                </span>
                 {!onboardingCompleted && (
                   <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#F97316] ring-2 ring-[#6C0EAD]" />
                 )}
@@ -164,6 +192,14 @@ export function CustomerAppShell({
                   >
                     <User className="w-4 h-4 text-[#6C0EAD]" />
                     <span>My Profile</span>
+                  </Link>
+                  <Link
+                    href="/app/wishlist"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-gray-800 hover:bg-purple-50 hover:text-[#6C0EAD]"
+                  >
+                    <Heart className="w-4 h-4 text-[#F47835]" />
+                    <span>My Wishlist</span>
                   </Link>
                   {!onboardingCompleted && (
                     <Link

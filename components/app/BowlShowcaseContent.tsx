@@ -18,6 +18,7 @@ import {
 import { MealSlotConfig } from "./MealSlotAssets";
 import { DEFAULT_BOWL_IMAGE } from "./RevolverBowlCarousel";
 import { useCart, roundTo9 } from "@/lib/cartStore";
+import { useWishlist } from "@/lib/wishlistStore";
 import { triggerHaptic } from "@/lib/haptics";
 
 interface BowlShowcaseContentProps {
@@ -31,6 +32,16 @@ interface BowlShowcaseContentProps {
   totalBowls?: number;
   activeIndex?: number;
 }
+
+const BAG_SPLASH_ITEMS = [
+  { emoji: "🥬", x: -68, y: -74, rotate: -35, delay: 0 },
+  { emoji: "🍅", x: -34, y: -96, rotate: 22, delay: 0.03 },
+  { emoji: "🥑", x: 0, y: -108, rotate: -15, delay: 0.05 },
+  { emoji: "🌽", x: 38, y: -92, rotate: 30, delay: 0.02 },
+  { emoji: "🥕", x: 70, y: -70, rotate: 42, delay: 0.06 },
+  { emoji: "🥗", x: -18, y: -82, rotate: -20, delay: 0.04 },
+  { emoji: "✨", x: 22, y: -78, rotate: 18, delay: 0.07 },
+];
 
 const cardVariants = {
   enter: (dir: number) => ({
@@ -68,12 +79,15 @@ export function BowlShowcaseContent({
   activeIndex = 0,
 }: BowlShowcaseContentProps) {
   const { items, addBowl, totalCount, totalAmount } = useCart();
+  const { isLiked, toggle: toggleWishlist } = useWishlist();
   const [isFlipped, setIsFlipped] = useState(false);
   const [direction, setDirection] = useState(1);
   const [portionType, setPortionType] = useState<"standard" | "customized">(
     onboardingCompleted ? "customized" : "standard"
   );
   const [bagPulse, setBagPulse] = useState(false);
+  const [isDropping, setIsDropping] = useState(false);
+  const [showCheckPopup, setShowCheckPopup] = useState(false);
   const [justAddedName, setJustAddedName] = useState<string | null>(null);
 
   const currentPrice = bowl ? roundTo9(Number(bowl.price || 249)) : 249;
@@ -96,18 +110,35 @@ export function BowlShowcaseContent({
   }, [bowl]);
 
   const handleDropToBag = () => {
-    if (!bowl) return;
+    if (!bowl || isDropping) return;
     triggerHaptic("impact");
+    setIsDropping(true);
+
     const chosenPortion = onboardingCompleted ? portionType : "standard";
-    addBowl(bowl, 1, chosenPortion);
-    setBagPulse(true);
-    setJustAddedName(bowl.name);
-    setTimeout(() => setBagPulse(false), 550);
-    setTimeout(() => setJustAddedName(null), 1800);
+    const addedName = bowl.name;
+
+    setTimeout(() => {
+      addBowl(bowl, 1, chosenPortion);
+      setBagPulse(true);
+      setShowCheckPopup(true);
+      setJustAddedName(addedName);
+      triggerHaptic("success");
+    }, 240);
+
+    setTimeout(() => {
+      setBagPulse(false);
+    }, 760);
+
+    setTimeout(() => {
+      setShowCheckPopup(false);
+      setIsDropping(false);
+    }, 1150);
+
+    setTimeout(() => setJustAddedName(null), 1900);
   };
 
   const triggerPrev = () => {
-    if (!onPrev) return;
+    if (!onPrev || isDropping) return;
     setDirection(-1);
     setIsFlipped(false);
     triggerHaptic("selection");
@@ -115,7 +146,7 @@ export function BowlShowcaseContent({
   };
 
   const triggerNext = () => {
-    if (!onNext) return;
+    if (!onNext || isDropping) return;
     setDirection(1);
     setIsFlipped(false);
     triggerHaptic("selection");
@@ -192,17 +223,25 @@ export function BowlShowcaseContent({
       </div>
 
       {/* Thinner Tall Colored-Frame Card with Simultaneous Revolver Slide-In / Slide-Out */}
-      <div className="w-full max-w-[320px] sm:max-w-[350px] lg:max-w-[380px] relative overflow-x-clip py-1">
+      <div className="w-full max-w-[320px] sm:max-w-[350px] lg:max-w-[380px] relative z-10 overflow-visible py-1">
         <AnimatePresence mode="popLayout" initial={false} custom={direction}>
           <motion.div
             key={bowlKey}
             custom={direction}
             variants={cardVariants}
             initial="enter"
-            animate="center"
+            animate={
+              isDropping
+                ? { y: 240, scale: 0.24, opacity: 0, rotate: 0 }
+                : "center"
+            }
             exit="exit"
-            transition={{ type: "spring", stiffness: 280, damping: 26, mass: 0.9 }}
-            drag
+            transition={
+              isDropping
+                ? { duration: 0.34, ease: [0.22, 1, 0.36, 1] }
+                : { type: "spring", stiffness: 280, damping: 26, mass: 0.9 }
+            }
+            drag={!isDropping}
             dragConstraints={{ top: 0, bottom: 140, left: -90, right: 90 }}
             dragElastic={0.28}
             dragSnapToOrigin
@@ -253,12 +292,21 @@ export function BowlShowcaseContent({
                         <h3 className="text-xl sm:text-[22px] font-black text-neutral-900 leading-tight">
                           {bowl.name}
                         </h3>
-                        <span
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            triggerHaptic("selection");
+                            toggleWishlist(bowl);
+                          }}
                           style={{ color: slotMeta.color }}
-                          className="w-7 h-7 rounded-full border border-current/35 flex items-center justify-center shrink-0"
+                          className="w-8 h-8 rounded-full border border-current/35 flex items-center justify-center shrink-0 cursor-pointer hover:scale-110 active:scale-95 transition"
+                          aria-label="Toggle wishlist"
                         >
-                          <Heart className="w-3.5 h-3.5" />
-                        </span>
+                          <Heart
+                            className={`w-4 h-4 ${isLiked(bowlKey) ? "fill-current" : ""}`}
+                          />
+                        </button>
                       </div>
 
                       <p className="text-[11px] text-neutral-500 mt-1.5 leading-relaxed line-clamp-2 pr-2">
@@ -501,12 +549,68 @@ export function BowlShowcaseContent({
         </motion.div>
       </button>
 
-      {/* Authentic 3D Kraft Paper Probae Shopping Bag */}
+      {/* Authentic 3D Kraft Paper Probae Shopping Bag + Veggie Splash + Checkmark */}
       <motion.div
-        animate={bagPulse ? { scale: [1, 1.05, 0.98, 1] } : { scale: 1 }}
-        transition={{ duration: 0.4 }}
-        className="w-full max-w-[320px] sm:max-w-[350px] lg:max-w-[380px] mt-1 relative"
+        animate={
+          bagPulse
+            ? {
+                scaleX: [1, 1.08, 0.96, 1.02, 1],
+                scaleY: [1, 0.88, 1.05, 0.98, 1],
+                y: [0, 7, -3, 0],
+              }
+            : { scaleX: 1, scaleY: 1, y: 0 }
+        }
+        transition={{ duration: 0.52, ease: "easeOut" }}
+        className="w-full max-w-[320px] sm:max-w-[350px] lg:max-w-[380px] mt-1 relative z-20"
       >
+        {/* Veggies & Bowl Contents Popping Out of the Bag Opening */}
+        <AnimatePresence>
+          {bagPulse && (
+            <div className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 z-30">
+              {BAG_SPLASH_ITEMS.map((item, idx) => (
+                <motion.span
+                  key={idx}
+                  initial={{ x: 0, y: 12, scale: 0.3, opacity: 0, rotate: 0 }}
+                  animate={{
+                    x: [0, item.x * 0.75, item.x],
+                    y: [12, item.y, item.y + 34],
+                    scale: [0.3, 1.25, 0.85],
+                    opacity: [0, 1, 0],
+                    rotate: [0, item.rotate, item.rotate * 1.4],
+                  }}
+                  exit={{ opacity: 0 }}
+                  transition={{
+                    duration: 0.72,
+                    delay: item.delay,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className="absolute text-2xl sm:text-[26px] drop-shadow-md select-none"
+                  style={{ left: "-14px", top: "-14px" }}
+                >
+                  {item.emoji}
+                </motion.span>
+              ))}
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* Checkmark Pop-Up when Bowl Lands Inside Bag */}
+        <AnimatePresence>
+          {showCheckPopup && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.4, y: 18 }}
+              animate={{ opacity: 1, scale: 1, y: -18 }}
+              exit={{ opacity: 0, scale: 0.7, y: -28 }}
+              transition={{ type: "spring", stiffness: 420, damping: 22, delay: 0.12 }}
+              className="absolute -top-6 left-1/2 -translate-x-1/2 z-40 bg-white border-2 border-[#41A64E] text-[#41A64E] px-3.5 py-1.5 rounded-full shadow-xl inline-flex items-center gap-1.5 pointer-events-none"
+            >
+              <span className="w-5 h-5 rounded-full bg-[#41A64E] text-white flex items-center justify-center">
+                <Check className="w-3.5 h-3.5 stroke-[3]" />
+              </span>
+              <span className="text-xs font-black whitespace-nowrap">Added to Bag!</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
         {/* Inner Kraft Brown Top Rim + Angled Gusset Folds */}
         <div
           style={{ background: "linear-gradient(180deg, #B7814E 0%, #8F5D32 100%)" }}
