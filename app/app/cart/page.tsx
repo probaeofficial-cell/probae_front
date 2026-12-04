@@ -471,14 +471,19 @@ export default function AppCartPage() {
       setRedirectSeconds((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
-          router.push("/app/orders");
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [orderResult, router]);
+  }, [orderResult]);
+
+  useEffect(() => {
+    if (orderResult && redirectSeconds === 0) {
+      router.push("/app/orders");
+    }
+  }, [orderResult, redirectSeconds, router]);
 
   const handleConfirmOrder = async () => {
     if (items.length === 0 || !token || isSubmitting) return;
