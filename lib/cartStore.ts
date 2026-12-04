@@ -16,6 +16,8 @@ export interface CartItem {
   fat?: number;
   meal_slot?: string;
   portion_type?: "standard" | "customized";
+  scaling_strategy?: "STANDARD" | "PROFILE_SCALED";
+  target_calories?: number;
   quantity: number;
 }
 
@@ -108,11 +110,26 @@ export function addBowlToCart(
       ? "Snack"
       : "Lunch";
 
+  const scalingStrategy: "STANDARD" | "PROFILE_SCALED" =
+    bowl.scaling_strategy || (portionType === "customized" ? "PROFILE_SCALED" : "STANDARD");
+  const targetCalories = bowl.target_calories ? Number(bowl.target_calories) : undefined;
+  const calories = Math.round(bowl.macros?.calories ?? bowl.baseCalories ?? bowl.calories ?? 0);
+  const protein = Math.round(bowl.macros?.protein ?? bowl.protein ?? 0);
+  const carbs = Math.round(bowl.macros?.carbs ?? bowl.carbs ?? 0);
+  const fat = Math.round(bowl.macros?.fat ?? bowl.fat ?? 0);
+
   const idx = items.findIndex((i) => i.bowl_ulid === ulid);
   if (idx >= 0) {
     items[idx] = {
       ...items[idx],
+      price,
+      calories,
+      protein,
+      carbs,
+      fat,
       portion_type: portionType,
+      scaling_strategy: scalingStrategy,
+      target_calories: targetCalories,
       quantity: Math.min(20, items[idx].quantity + quantity),
     };
   } else {
@@ -121,12 +138,14 @@ export function addBowlToCart(
       name: bowl.name,
       price,
       image_url: bowl.image_url || bowl.imageId?.url || null,
-      calories: Math.round(bowl.macros?.calories ?? bowl.baseCalories ?? 0),
-      protein: Math.round(bowl.macros?.protein ?? 0),
-      carbs: Math.round(bowl.macros?.carbs ?? 0),
-      fat: Math.round(bowl.macros?.fat ?? 0),
-      meal_slot: mealSlot,
+      calories,
+      protein,
+      carbs,
+      fat,
+      meal_slot: bowl.meal_slot || mealSlot,
       portion_type: portionType,
+      scaling_strategy: scalingStrategy,
+      target_calories: targetCalories,
       quantity,
     });
   }

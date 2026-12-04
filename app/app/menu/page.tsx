@@ -407,6 +407,7 @@ export default function AppMenuPage() {
                   ...activeSlotMeta,
                   label: modalState.categoryName,
                 }}
+                mealSlotName={activeSlotMeta.label}
                 onboardingCompleted={onboardingCompleted}
                 onBack={() => setModalState(null)}
                 countLabel={`${modalState.categoryName} • ${modalState.index + 1} / ${modalBowls.length}`}

@@ -444,7 +444,13 @@ export const customerEndpoints = {
    */
   createDirectOrder: async (
     payload: {
-      items?: { bowl_ulid: string; quantity: number; meal_slot?: string }[];
+      items?: {
+        bowl_ulid: string;
+        quantity: number;
+        meal_slot?: string;
+        scaling_strategy?: "STANDARD" | "PROFILE_SCALED";
+        target_calories?: number;
+      }[];
       bowl_ulid?: string;
       quantity?: number;
       meal_slot?: string;
@@ -540,12 +546,53 @@ export const customerEndpoints = {
   },
 
   /**
+   * Scale a bowl using the backend scaling engine (profile-scaled or custom target calories)
+   */
+  scaleCustomerBowl: async (
+    payload: {
+      bowl_ulid: string;
+      meal_slot: string;
+      scaling_strategy: "STANDARD" | "PROFILE_SCALED";
+      target_calories?: number;
+    },
+    token: string
+  ): Promise<any> => {
+    return await customerApi.post<any>("/customers/me/scale-bowl", payload, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  /**
    * Fetch Authenticated Customer Orders (Paginated)
    */
   getCustomerOrders: async (token: string, page = 1, limit = 10): Promise<any> => {
     return await customerApi.get<any>(`/customers/me/orders?page=${page}&limit=${limit}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
+  },
+
+  /**
+   * Download Official Probae PDF Invoice for an authenticated customer's order
+   */
+  downloadCustomerOrderInvoice: async (ulid: string, token: string): Promise<Blob> => {
+    const url = `${BASE_URL}/customers/me/orders/${encodeURIComponent(ulid)}/invoice.pdf`;
+    let res = await fetch(url, {
+      cache: "no-store",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.status === 401) {
+      const newToken = await refreshCustomerAccessToken();
+      if (newToken) {
+        res = await fetch(url, {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${newToken}` },
+        });
+      }
+    }
+    if (!res.ok) {
+      throw new CustomerApiError(`Failed to download invoice (${res.status})`, res.status);
+    }
+    return await res.blob();
   },
 
   /**

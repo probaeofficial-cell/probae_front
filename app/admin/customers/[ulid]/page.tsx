@@ -920,6 +920,34 @@ export default function CustomerDetailPage() {
                       <label className="block text-xs font-bold text-neutral-500 uppercase tracking-wider mb-2">Address</label>
                       {isEditMode ? (
                         <textarea value={formData.address} onChange={e => updateField("address", e.target.value)} className="w-full bg-[#f8f5fb] border border-neutral-200 rounded-xl px-4 py-3 text-neutral-900 font-medium focus:outline-none focus:ring-2 focus:ring-[#6A0FAD]/20 focus:border-[#6A0FAD] h-24 resize-none" />
+                      ) : Array.isArray(customer.saved_locations) && customer.saved_locations.length > 0 ? (
+                        <div className="space-y-2">
+                          {customer.saved_locations.map((loc: any, idx: number) => (
+                            <div
+                              key={loc.id || idx}
+                              className="px-4 py-3 bg-neutral-50 rounded-xl border border-neutral-100 flex flex-col gap-1"
+                            >
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="px-2 py-0.5 rounded-full bg-purple-50 text-[#6A0FAD] text-[10px] font-black uppercase tracking-wider">
+                                  {loc.label || "Home"}
+                                </span>
+                                {loc.is_default && (
+                                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                                    Default
+                                  </span>
+                                )}
+                                {loc.latitude != null && loc.longitude != null && (
+                                  <span className="text-[10px] font-semibold text-neutral-500">
+                                    GPS: {Number(loc.latitude).toFixed(4)}, {Number(loc.longitude).toFixed(4)}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-sm text-neutral-900 font-medium">
+                                {loc.full_address || loc.address_line || "N/A"}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
                       ) : (
                         <div className="px-4 py-3 bg-neutral-50 rounded-xl text-neutral-900 font-medium border border-transparent min-h-[60px]">{customer.address || "N/A"}</div>
                       )}

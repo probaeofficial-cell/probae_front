@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { AnimatePresence, motion, PanInfo } from "framer-motion";
@@ -12,18 +12,23 @@ import {
   ChevronsDown,
   Heart,
   Lock,
+  Minus,
   Package,
+  Plus,
   RotateCcw,
 } from "lucide-react";
 import { MealSlotConfig } from "./MealSlotAssets";
 import { DEFAULT_BOWL_IMAGE } from "./RevolverBowlCarousel";
 import { useCart, roundTo9 } from "@/lib/cartStore";
 import { useWishlist } from "@/lib/wishlistStore";
+import { useCustomerSession } from "@/lib/useCustomerSession";
+import { customerEndpoints } from "@/lib/customerApiService";
 import { triggerHaptic } from "@/lib/haptics";
 
 interface BowlShowcaseContentProps {
   bowl: any;
   slotMeta: MealSlotConfig;
+  mealSlotName?: string;
   onboardingCompleted: boolean;
   onBack: () => void;
   onPrev?: () => void;
@@ -70,6 +75,7 @@ const cardVariants = {
 export function BowlShowcaseContent({
   bowl,
   slotMeta,
+  mealSlotName,
   onboardingCompleted,
   onBack,
   onPrev,
@@ -80,22 +86,126 @@ export function BowlShowcaseContent({
 }: BowlShowcaseContentProps) {
   const { items, addBowl, totalCount, totalAmount } = useCart();
   const { isLiked, toggle: toggleWishlist } = useWishlist();
+  const { token, profile } = useCustomerSession();
+  const bowlMealType = bowl?.meal_category_name || bowl?.meal_slot || bowl?.mealTypes?.[0];
+  const effectiveMealSlot =
+    bowlMealType === "B"
+      ? "Breakfast"
+      : bowlMealType === "D"
+      ? "Dinner"
+      : bowlMealType === "S"
+      ? "Snacks"
+      : bowlMealType === "L"
+      ? "Lunch"
+      : bowlMealType || mealSlotName || "Lunch";
   const [isFlipped, setIsFlipped] = useState(false);
   const [direction, setDirection] = useState(1);
   const [portionType, setPortionType] = useState<"standard" | "customized">(
     onboardingCompleted ? "customized" : "standard"
   );
+  const [customTargetCalories, setCustomTargetCalories] = useState<number | null>(null);
+  const [scaledPreview, setScaledPreview] = useState<any | null>(null);
+  const [isScaling, setIsScaling] = useState(false);
   const [bagPulse, setBagPulse] = useState(false);
   const [isDropping, setIsDropping] = useState(false);
   const [showCheckPopup, setShowCheckPopup] = useState(false);
   const [justAddedName, setJustAddedName] = useState<string | null>(null);
 
-  const currentPrice = bowl ? roundTo9(Number(bowl.price || 249)) : 249;
   const bowlKey = bowl ? bowl.ulid || bowl._id : "empty";
+
+  // Reset custom calorie override when switching to a different bowl
+  useEffect(() => {
+    setCustomTargetCalories(null);
+    setScaledPreview(null);
+  }, [bowlKey]);
+
+  // Call backend scaling engine when customized mode is active
+  useEffect(() => {
+    if (!bowl || !token || !onboardingCompleted || portionType !== "customized") {
+      setScaledPreview(null);
+      setIsScaling(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsScaling(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await customerEndpoints.scaleCustomerBowl(
+          {
+            bowl_ulid: bowl.ulid || bowl._id,
+            meal_slot: effectiveMealSlot,
+            scaling_strategy: "PROFILE_SCALED",
+            target_calories: customTargetCalories ?? undefined,
+          },
+          token
+        );
+        if (!cancelled && res?.preview) {
+          setScaledPreview(res.preview);
+        }
+      } catch {
+        if (!cancelled) setScaledPreview(null);
+      } finally {
+        if (!cancelled) setIsScaling(false);
+      }
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [bowl, bowlKey, token, onboardingCompleted, portionType, customTargetCalories, effectiveMealSlot]);
+
+  const activeCalories = Math.round(
+    (portionType === "customized" && scaledPreview?.total_calories) ||
+      bowl?.macros?.calories ||
+      320
+  );
+  const activeMacros = useMemo(
+    () => ({
+      calories: activeCalories,
+      protein: Math.round(
+        (portionType === "customized" && scaledPreview?.total_protein) ??
+          bowl?.macros?.protein ??
+          0
+      ),
+      carbs: Math.round(
+        (portionType === "customized" && scaledPreview?.total_carbs) ??
+          bowl?.macros?.carbs ??
+          0
+      ),
+      fiber: Math.round(
+        (portionType === "customized" && scaledPreview?.total_fiber) ??
+          bowl?.macros?.fiber ??
+          0
+      ),
+      fat: Math.round(
+        (portionType === "customized" && scaledPreview?.total_fat) ??
+          bowl?.macros?.fat ??
+          0
+      ),
+    }),
+    [portionType, scaledPreview, bowl, activeCalories]
+  );
+
+  const currentPrice = bowl
+    ? roundTo9(
+        Number(
+          (portionType === "customized" && scaledPreview?.final_price) ||
+            bowl.price ||
+            249
+        )
+      )
+    : 249;
   const currentCartItem = bowl ? items.find((i) => i.bowl_ulid === bowlKey) : null;
 
   const ingredientList: string[] = useMemo(() => {
     if (!bowl) return [];
+    if (portionType === "customized" && Array.isArray(scaledPreview?.ingredients) && scaledPreview.ingredients.length > 0) {
+      return scaledPreview.ingredients.map(
+        (ing: any) => `${ing.name}${ing.new_weight ? ` (${Math.round(ing.new_weight)}g)` : ""}`
+      );
+    }
     if (Array.isArray(bowl.ingredients) && bowl.ingredients.length > 0) {
       return bowl.ingredients.map((ing: any) =>
         typeof ing === "string" ? ing : ing?.name || "Fresh Ingredient"
@@ -107,7 +217,7 @@ export function BowlShowcaseContent({
       );
     }
     return ["Grilled Protein", "Veg Balance", "Seed Mix", "House Dressing"];
-  }, [bowl]);
+  }, [bowl, portionType, scaledPreview]);
 
   const handleDropToBag = () => {
     if (!bowl || isDropping) return;
@@ -116,9 +226,18 @@ export function BowlShowcaseContent({
 
     const chosenPortion = onboardingCompleted ? portionType : "standard";
     const addedName = bowl.name;
+    const bowlPayload = {
+      ...bowl,
+      price: currentPrice,
+      macros: activeMacros,
+      meal_slot: effectiveMealSlot,
+      scaling_strategy: chosenPortion === "customized" ? "PROFILE_SCALED" : "STANDARD",
+      target_calories:
+        chosenPortion === "customized" ? (customTargetCalories ?? activeCalories) : undefined,
+    };
 
     setTimeout(() => {
-      addBowl(bowl, 1, chosenPortion);
+      addBowl(bowlPayload, 1, chosenPortion);
       setBagPulse(true);
       setShowCheckPopup(true);
       setJustAddedName(addedName);
@@ -321,7 +440,7 @@ export function BowlShowcaseContent({
                       </div>
 
                       <p className="text-xs sm:text-sm font-bold text-neutral-800 mt-2.5">
-                        {Math.round(bowl.macros?.calories || 320)} kcal
+                        {isScaling ? "Scaling..." : `${activeMacros.calories} kcal`}
                       </p>
 
                       <div className="grid grid-cols-4 gap-2 max-w-[205px] mt-1">
@@ -333,7 +452,7 @@ export function BowlShowcaseContent({
                         ].map(({ k, l }) => (
                           <div key={k}>
                             <p className="text-base sm:text-lg font-extrabold text-neutral-900 tabular-nums leading-tight">
-                              {Math.round(bowl.macros?.[k] || 0)}
+                              {(activeMacros as any)[k] || 0}
                             </p>
                             <p className="text-[9.5px] italic text-neutral-400">{l}</p>
                           </div>
@@ -469,6 +588,48 @@ export function BowlShowcaseContent({
                           )}
                         </div>
                       </div>
+
+                      {onboardingCompleted && portionType === "customized" && (
+                        <div className="rounded-xl border border-purple-100 bg-purple-50/60 p-2.5 flex items-center justify-between gap-2">
+                          <div>
+                            <p className="text-[10px] font-extrabold text-[#6C0EAD] uppercase">
+                              Target Calories
+                            </p>
+                            <p className="text-[10px] text-neutral-500">
+                              {isScaling ? "Recalculating portions..." : "Adjust kcal to scale ingredients"}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 bg-white rounded-lg border border-purple-200 p-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic("selection");
+                                const base = customTargetCalories ?? activeCalories;
+                                setCustomTargetCalories(Math.max(150, base - 50));
+                              }}
+                              className="w-6 h-6 rounded-md bg-purple-50 hover:bg-purple-100 text-[#6C0EAD] flex items-center justify-center cursor-pointer"
+                              aria-label="Decrease calories"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="text-xs font-black text-neutral-900 min-w-[54px] text-center tabular-nums">
+                              {customTargetCalories ?? activeCalories}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic("selection");
+                                const base = customTargetCalories ?? activeCalories;
+                                setCustomTargetCalories(Math.min(2000, base + 50));
+                              }}
+                              className="w-6 h-6 rounded-md bg-purple-50 hover:bg-purple-100 text-[#6C0EAD] flex items-center justify-center cursor-pointer"
+                              aria-label="Increase calories"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       <div className="rounded-xl border border-gray-200 overflow-hidden">
                         <div

@@ -530,6 +530,8 @@ export default function AppCartPage() {
             bowl_ulid: i.bowl_ulid,
             quantity: i.quantity,
             meal_slot: i.meal_slot,
+            scaling_strategy: i.scaling_strategy || (i.portion_type === "customized" ? "PROFILE_SCALED" : "STANDARD"),
+            target_calories: i.target_calories,
           })),
           target_date: targetDate,
           delivery_address: composedAddress || undefined,

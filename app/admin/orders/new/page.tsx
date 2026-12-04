@@ -49,6 +49,7 @@ function NewOrderPageContent() {
   const [customerSearch, setCustomerSearch] = useState("");
   const [isCustomerOpen, setIsCustomerOpen] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
+  const [selectedAddressId, setSelectedAddressId] = useState<string>("");
   const [orderType, setOrderType] = useState<OrderType>("CUSTOM");
   const [scalingStrategy, setScalingStrategy] = useState<ScalingStrategy>("STANDARD");
   const [isRecalculating, setIsRecalculating] = useState(false);
@@ -161,8 +162,12 @@ function NewOrderPageContent() {
   useEffect(() => {
     if (!selectedCustomer?.ulid) {
       setDeliveryInfo(null);
+      setSelectedAddressId("");
       return;
     }
+    const locs = Array.isArray(selectedCustomer.saved_locations) ? selectedCustomer.saved_locations : [];
+    const defLoc = locs.find((l: any) => l.is_default) || locs[0];
+    setSelectedAddressId(defLoc?.id || "");
     const fetchDelivery = async () => {
       setDeliveryLoading(true);
       try {
@@ -600,6 +605,39 @@ function NewOrderPageContent() {
                        ))}
                     </div>
                   )}
+
+                  {/* Customer Saved Delivery Addresses */}
+                  {(Array.isArray(selectedCustomer.saved_locations) && selectedCustomer.saved_locations.length > 0) || selectedCustomer.address ? (
+                    <div className="pt-4 mt-4 border-t border-[#6A0FAD]/10">
+                      <label className="block text-[10px] font-black uppercase tracking-widest text-[#6A0FAD] mb-2">
+                        Delivery Address
+                      </label>
+                      {Array.isArray(selectedCustomer.saved_locations) && selectedCustomer.saved_locations.length > 1 ? (
+                        <select
+                          value={selectedAddressId}
+                          onChange={(e) => setSelectedAddressId(e.target.value)}
+                          className="w-full bg-white border border-neutral-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-neutral-900 focus:ring-2 focus:ring-[#6A0FAD]/20 focus:border-[#6A0FAD] outline-none"
+                        >
+                          {selectedCustomer.saved_locations.map((loc: any) => (
+                            <option key={loc.id} value={loc.id}>
+                              [{loc.label || "Home"}] {loc.full_address || loc.address_line}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <div className="bg-white border border-neutral-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-neutral-800 flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-full bg-purple-50 text-[#6A0FAD] text-[10px] font-black uppercase">
+                            {selectedCustomer.saved_locations?.[0]?.label || "Home"}
+                          </span>
+                          <span className="truncate">
+                            {selectedCustomer.saved_locations?.[0]?.full_address ||
+                              selectedCustomer.saved_locations?.[0]?.address_line ||
+                              selectedCustomer.address}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
               </div>
             )}
