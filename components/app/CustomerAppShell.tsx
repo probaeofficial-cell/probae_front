@@ -101,10 +101,11 @@ export function CustomerAppShell({
   ];
 
   return (
-    <div id="customer-app-root" className="min-h-screen bg-[#F5F5F8] flex justify-center font-sans">
-      <div className="w-full lg:max-w-6xl min-h-screen lg:min-h-[calc(100vh-3rem)] bg-white lg:my-6 lg:rounded-[32px] lg:shadow-[0_20px_60px_rgba(0,0,0,0.08)] flex flex-col relative overflow-x-clip">
+    <div id="customer-app-root" className="min-h-screen bg-white flex flex-col font-sans">
+      <div className="w-full min-h-screen bg-white flex flex-col relative overflow-x-clip">
         {/* Top Purple Header */}
-        <div className="bg-[#6C0EAD] text-white px-5 sm:px-8 lg:px-10 pt-5 pb-14 lg:pb-16 rounded-b-[32px] relative">
+        <div className="bg-[#6C0EAD] text-white px-5 sm:px-8 lg:px-12 pt-5 pb-14 lg:pb-16 rounded-b-[32px] relative">
+          <div className="max-w-7xl mx-auto w-full">
           <div className="flex items-center justify-between mb-5 gap-4">
             <Link href="/app" className="inline-flex items-center shrink-0">
               <img
@@ -229,10 +230,11 @@ export function CustomerAppShell({
           </div>
 
           {headerContent}
+          </div>
         </div>
 
         {/* Main Scrollable Content */}
-        <div className="flex-1 px-5 sm:px-8 lg:px-10 pb-32 lg:pb-10 -mt-8 relative z-10">{children}</div>
+        <div className="flex-1 w-full max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 pb-32 lg:pb-10 -mt-8 relative z-10">{children}</div>
 
         {/* Bottom Floating App Dock (Mobile & Tablet) */}
         {!hideBottomNav && (

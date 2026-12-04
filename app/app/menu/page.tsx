@@ -209,7 +209,7 @@ export default function AppMenuPage() {
         </div>
 
         {/* 2. ALL Bowl Categories Below Selected Meal Slot */}
-        <div className="relative pt-3.5 max-w-3xl mx-auto w-full">
+        <div className="relative pt-3.5 w-full">
           {/* Desktop Sliding Pointer Caret */}
           <motion.div
             className="hidden lg:block absolute top-0 -translate-x-1/2 pointer-events-none z-10"

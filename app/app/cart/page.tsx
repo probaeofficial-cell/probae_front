@@ -538,10 +538,16 @@ export default function AppCartPage() {
             </motion.div>
 
             <h2 className="relative z-10 text-2xl font-black tracking-tight text-white">
-              Order Placed!
+              {Array.isArray(orderResult.orders) && orderResult.orders.length > 1
+                ? `${orderResult.orders.length} Orders Placed!`
+                : "Order Placed!"}
             </h2>
-            <p className="relative z-10 text-xs font-semibold text-white/85 mt-1">
-              Order #{orderResult.order_number}
+            <p className="relative z-10 text-xs font-semibold text-white/85 mt-1 px-2">
+              {Array.isArray(orderResult.orders) && orderResult.orders.length > 1
+                ? orderResult.orders
+                    .map((o: any) => `${o.meal_slot}: ${o.order_number}`)
+                    .join(" • ")
+                : `Order ${orderResult.order_number}`}
             </p>
 
             {/* White Curved Bottom Arc */}
