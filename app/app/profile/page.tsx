@@ -12,13 +12,17 @@ import {
   CheckCircle2,
   Heart,
   HelpCircle,
+  LocateFixed,
   MapPin,
   Pencil,
+  Plus,
   SlidersHorizontal,
   Tag,
+  Trash2,
   User as UserIcon,
 } from "lucide-react";
 import { CustomerAppShell } from "@/components/app/CustomerAppShell";
+import { AddressBookModal, SavedLocationItem } from "@/components/app/AddressBookModal";
 import { BowlLoader } from "@/components/admin/BowlLoader";
 import { DEFAULT_BOWL_IMAGE } from "@/components/app/RevolverBowlCarousel";
 import { useCustomerSession } from "@/lib/useCustomerSession";
@@ -57,6 +61,22 @@ export default function CustomerProfilePage() {
   >(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [savedLocations, setSavedLocations] = useState<SavedLocationItem[]>([]);
+  const [addressModalOpen, setAddressModalOpen] = useState(false);
+  const [editingLocation, setEditingLocation] = useState<SavedLocationItem | null>(null);
+  const [pinningLocId, setPinningLocId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    customerEndpoints
+      .getCustomerLocations(token)
+      .then((res: any) => {
+        if (Array.isArray(res?.locations)) {
+          setSavedLocations(res.locations);
+        }
+      })
+      .catch(() => {});
+  }, [token]);
 
   useEffect(() => {
     try {
@@ -293,16 +313,18 @@ export default function CustomerProfilePage() {
                 <ArrowRight className="w-4 h-4 text-neutral-400" />
               </button>
 
-              <Link
-                href="/profile-setup"
-                className="w-full bg-white hover:bg-gray-50 rounded-2xl px-4 py-3.5 border border-gray-100 shadow-xs flex items-center justify-between text-left transition"
-              >
-                <span className="inline-flex items-center gap-3 text-sm font-bold text-neutral-800">
-                  <SlidersHorizontal className="w-4 h-4 text-[#6C0EAD]" />
-                  Customise my experience
-                </span>
-                <ArrowRight className="w-4 h-4 text-neutral-400" />
-              </Link>
+              {!onboardingCompleted && (
+                <Link
+                  href="/profile-setup"
+                  className="w-full bg-white hover:bg-gray-50 rounded-2xl px-4 py-3.5 border border-gray-100 shadow-xs flex items-center justify-between text-left transition"
+                >
+                  <span className="inline-flex items-center gap-3 text-sm font-bold text-neutral-800">
+                    <SlidersHorizontal className="w-4 h-4 text-[#6C0EAD]" />
+                    Customise my experience
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-neutral-400" />
+                </Link>
+              )}
 
               <button
                 type="button"
@@ -409,17 +431,159 @@ export default function CustomerProfilePage() {
               >
                 <span className="inline-flex items-center gap-3 text-sm font-bold text-neutral-800">
                   <MapPin className="w-4 h-4 text-[#6C0EAD]" />
-                  Saved Addresses
+                  <span>Saved Addresses</span>
+                  {savedLocations.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-purple-50 text-[#6C0EAD] text-[10px] font-black">
+                      {savedLocations.length}
+                    </span>
+                  )}
                 </span>
                 <ArrowRight className="w-4 h-4 text-neutral-400" />
               </button>
 
               {expandedPanel === "addresses" && (
-                <div className="bg-white rounded-2xl p-4 border border-purple-100 text-xs text-neutral-600">
-                  {profile?.address ? (
-                    <p className="font-semibold text-neutral-800">{profile.address}</p>
+                <div className="bg-white rounded-2xl p-4 border border-purple-100 text-xs space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-bold text-neutral-500">
+                      Organize addresses by type (Home, Office, etc.)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingLocation(null);
+                        setAddressModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#6C0EAD] hover:bg-[#580B8E] text-white text-[11px] font-extrabold cursor-pointer transition shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Address</span>
+                    </button>
+                  </div>
+
+                  {savedLocations.length === 0 ? (
+                    <p className="text-neutral-500 text-center py-3">
+                      No saved addresses yet. Tap <strong>Add Address</strong> to save your first location.
+                    </p>
                   ) : (
-                    <p>No saved address yet. Add one during checkout.</p>
+                    Object.entries(
+                      savedLocations.reduce<Record<string, SavedLocationItem[]>>((acc, loc) => {
+                        const key = loc.label || "Others";
+                        if (!acc[key]) acc[key] = [];
+                        acc[key].push(loc);
+                        return acc;
+                      }, {})
+                    ).map(([typeLabel, list]) => (
+                      <div key={typeLabel} className="space-y-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className="px-2.5 py-0.5 rounded-full bg-purple-50 text-[#6C0EAD] text-[10px] font-black uppercase tracking-wider">
+                            {typeLabel}
+                          </span>
+                          <span className="text-[10px] font-bold text-neutral-400">
+                            ({list.length})
+                          </span>
+                        </div>
+                        {list.map((loc) => (
+                          <div
+                            key={loc.id}
+                            className="rounded-xl border border-gray-100 bg-gray-50/70 p-3 space-y-2"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="font-bold text-neutral-800 leading-snug">
+                                  {loc.full_address || loc.address_line}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                  {loc.is_default && (
+                                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-[#41A64E] text-[10px] font-extrabold">
+                                      Default
+                                    </span>
+                                  )}
+                                  {loc.latitude != null && loc.longitude != null ? (
+                                    <span className="px-2 py-0.5 rounded-full bg-purple-50 text-[#6C0EAD] text-[10px] font-bold">
+                                      GPS: {Number(loc.latitude).toFixed(4)}, {Number(loc.longitude).toFixed(4)}
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={pinningLocId === loc.id}
+                                      onClick={() => {
+                                        if (!navigator.geolocation || !token) return;
+                                        setPinningLocId(loc.id);
+                                        navigator.geolocation.getCurrentPosition(
+                                          async (pos) => {
+                                            try {
+                                              const res = await customerEndpoints.saveCustomerLocation(
+                                                {
+                                                  id: loc.id !== "default" ? loc.id : undefined,
+                                                  label: loc.label || "Home",
+                                                  address_line: loc.address_line || loc.full_address || "",
+                                                  city: loc.city || "",
+                                                  zone: loc.zone || "",
+                                                  pincode: loc.pincode || "",
+                                                  latitude: Number(pos.coords.latitude.toFixed(6)),
+                                                  longitude: Number(pos.coords.longitude.toFixed(6)),
+                                                  is_default: Boolean(loc.is_default),
+                                                },
+                                                token
+                                              );
+                                              if (Array.isArray(res?.locations)) {
+                                                setSavedLocations(res.locations);
+                                              }
+                                              triggerHaptic("success");
+                                            } finally {
+                                              setPinningLocId(null);
+                                            }
+                                          },
+                                          () => setPinningLocId(null),
+                                          { enableHighAccuracy: true, timeout: 8000 }
+                                        );
+                                      }}
+                                      className="inline-flex items-center gap-1 text-[10px] font-bold text-[#6C0EAD] hover:underline cursor-pointer"
+                                    >
+                                      <LocateFixed className="w-3 h-3" />
+                                      <span>
+                                        {pinningLocId === loc.id ? "Pinning..." : "Pin Current Location"}
+                                      </span>
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingLocation(loc);
+                                    setAddressModalOpen(true);
+                                  }}
+                                  aria-label="Edit address"
+                                  className="p-1.5 rounded-lg bg-white border border-gray-200 text-neutral-600 hover:text-[#6C0EAD] cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                {loc.id !== "default" && token && (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        const res = await customerEndpoints.deleteCustomerLocation(loc.id, token);
+                                        if (Array.isArray(res?.locations)) {
+                                          setSavedLocations(res.locations);
+                                        }
+                                      } catch {}
+                                    }}
+                                    aria-label="Delete address"
+                                    className="p-1.5 rounded-lg bg-white border border-gray-200 text-neutral-500 hover:text-red-600 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ))
                   )}
                 </div>
               )}
@@ -724,6 +888,16 @@ export default function CustomerProfilePage() {
           </motion.form>
         )}
       </AnimatePresence>
+      <AddressBookModal
+        isOpen={addressModalOpen}
+        onClose={() => setAddressModalOpen(false)}
+        token={token}
+        initialLocation={editingLocation}
+        onSaved={(_saved, all) => {
+          setSavedLocations(all);
+          refresh();
+        }}
+      />
     </CustomerAppShell>
   );
 }

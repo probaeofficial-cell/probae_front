@@ -30,6 +30,7 @@ import {
   X,
 } from "lucide-react";
 import { CustomerAppShell } from "@/components/app/CustomerAppShell";
+import { AddressBookModal } from "@/components/app/AddressBookModal";
 import { DEFAULT_BOWL_IMAGE } from "@/components/app/RevolverBowlCarousel";
 import { BowlLoader } from "@/components/admin/BowlLoader";
 import { customerEndpoints } from "@/lib/customerApiService";
@@ -260,6 +261,7 @@ export default function AppCartPage() {
   const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null);
   const [pinnedCoords, setPinnedCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locatingGps, setLocatingGps] = useState(false);
+  const [addressModalOpen, setAddressModalOpen] = useState(false);
   const [paymentChoice, setPaymentChoice] = useState<"UPI" | "CARD" | "NETBANKING" | "COD">("UPI");
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState<{ code: string; discountPct: number } | null>(
@@ -898,22 +900,28 @@ export default function AppCartPage() {
                       </button>
                     </div>
 
-                    {/* Saved Locations Chips */}
+                    {/* Saved Locations Grouped by Type */}
                     {savedLocations.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {savedLocations.map((loc) => {
-                          const isSel = selectedLocationId === loc.id;
-                          return (
-                            <div
-                              key={loc.id}
-                              className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
-                                isSel
-                                  ? "bg-[#6C0EAD] text-white border-[#6C0EAD]"
-                                  : "bg-white text-neutral-700 border-gray-200 hover:border-purple-300"
-                              }`}
-                            >
-                              <button
-                                type="button"
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-neutral-500">
+                            Saved Addresses
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setAddressModalOpen(true)}
+                            className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#6C0EAD] hover:underline cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>Add New Address</span>
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {savedLocations.map((loc) => {
+                            const isSel = selectedLocationId === loc.id;
+                            return (
+                              <div
+                                key={loc.id}
                                 onClick={() => {
                                   setSelectedLocationId(loc.id);
                                   setAddressLine(loc.address_line || loc.full_address || "");
@@ -929,47 +937,64 @@ export default function AppCartPage() {
                                     setPinnedCoords(null);
                                   }
                                 }}
-                                className="inline-flex items-center gap-1 cursor-pointer"
+                                className={`rounded-2xl p-2.5 border text-left cursor-pointer transition flex items-start justify-between gap-2 ${
+                                  isSel
+                                    ? "bg-purple-50/80 border-[#6C0EAD] ring-1 ring-[#6C0EAD]/25"
+                                    : "bg-white border-gray-200 hover:border-purple-300"
+                                }`}
                               >
-                                <MapPin className="w-3 h-3" />
-                                <span>{loc.label}</span>
-                              </button>
-                              {loc.id !== "default" && token && (
-                                <button
-                                  type="button"
-                                  aria-label={`Remove ${loc.label}`}
-                                  onClick={async () => {
-                                    try {
-                                      const res = await customerEndpoints.deleteCustomerLocation(loc.id, token);
-                                      setSavedLocations(res?.locations || []);
-                                      if (isSel) setSelectedLocationId(null);
-                                    } catch {}
-                                  }}
-                                  className={`p-0.5 rounded-full cursor-pointer ${
-                                    isSel ? "hover:bg-white/20 text-white" : "hover:bg-gray-100 text-neutral-400"
-                                  }`}
-                                >
-                                  <X className="w-3 h-3" />
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedLocationId(null);
-                            setAddressLine("");
-                            setCity("");
-                            setZone("");
-                            setPincode("");
-                            setPinnedCoords(null);
-                          }}
-                          className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border border-dashed border-purple-300 text-[#6C0EAD] bg-purple-50/50 hover:bg-purple-50 cursor-pointer"
-                        >
-                          + New Location
-                        </button>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                        isSel
+                                          ? "bg-[#6C0EAD] text-white"
+                                          : "bg-purple-50 text-[#6C0EAD]"
+                                      }`}
+                                    >
+                                      {loc.label}
+                                    </span>
+                                    {loc.latitude != null && loc.longitude != null && (
+                                      <span className="text-[9px] font-bold text-[#41A64E]">
+                                        • GPS Pinned
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] font-semibold text-neutral-700 mt-1 line-clamp-1">
+                                    {loc.full_address || loc.address_line}
+                                  </p>
+                                </div>
+                                {loc.id !== "default" && token && (
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove ${loc.label}`}
+                                    onClick={async (e) => {
+                                      e.stopPropagation();
+                                      try {
+                                        const res = await customerEndpoints.deleteCustomerLocation(loc.id, token);
+                                        setSavedLocations(res?.locations || []);
+                                        if (isSel) setSelectedLocationId(null);
+                                      } catch {}
+                                    }}
+                                    className="p-1 rounded-full hover:bg-gray-100 text-neutral-400 hover:text-red-500 cursor-pointer shrink-0"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
+                    )}
+                    {savedLocations.length === 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setAddressModalOpen(true)}
+                        className="w-full py-2 rounded-xl border border-dashed border-purple-300 text-[11px] font-extrabold text-[#6C0EAD] bg-purple-50/40 hover:bg-purple-50 cursor-pointer"
+                      >
+                        + Add &amp; Save New Address (with Optional GPS)
+                      </button>
                     )}
 
                     {/* Optional Pinned Coordinates Pill */}
@@ -1359,6 +1384,27 @@ export default function AppCartPage() {
           </motion.div>
         )}
       </AnimatePresence>
+      <AddressBookModal
+        isOpen={addressModalOpen}
+        onClose={() => setAddressModalOpen(false)}
+        token={token}
+        onSaved={(saved, all) => {
+          setSavedLocations(all);
+          setSelectedLocationId(saved.id);
+          setAddressLine(saved.address_line || saved.full_address || "");
+          setCity(saved.city || "");
+          setZone(saved.zone || "");
+          setPincode(saved.pincode || "");
+          if (saved.label === "Home" || saved.label === "Office" || saved.label === "Others") {
+            setAddressLabel(saved.label);
+          }
+          if (saved.latitude != null && saved.longitude != null) {
+            setPinnedCoords({ lat: Number(saved.latitude), lng: Number(saved.longitude) });
+          } else {
+            setPinnedCoords(null);
+          }
+        }}
+      />
     </CustomerAppShell>
   );
 }
