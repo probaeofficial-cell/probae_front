@@ -284,15 +284,15 @@ export default function AppMenuPage() {
                           setModalState({ categoryName: cat.name, index: 0 });
                         }}
                         style={{ zIndex: idx + 1 }}
-                        className={`sticky top-0 w-full h-[225px] sm:h-[245px] snap-start rounded-[22px] border border-gray-200/80 bg-gradient-to-br from-white via-white to-gray-50/80 shadow-[0_12px_30px_rgba(0,0,0,0.08)] p-5 text-left transition overflow-hidden relative flex flex-col justify-between ${
+                        className={`sticky top-0 w-full h-[225px] sm:h-[245px] snap-start rounded-[22px] border border-gray-200/80 bg-gradient-to-br from-white via-white to-gray-50/80 shadow-[0_12px_30px_rgba(0,0,0,0.08)] p-4 sm:p-5 text-left transition overflow-hidden relative flex flex-col justify-between ${
                           disabled ? "opacity-45 cursor-not-allowed" : "cursor-pointer"
                         }`}
                       >
                         {/* Top Row: Category Title + Heart & Price Pill */}
-                        <div className="flex items-start justify-between gap-3 relative z-10">
-                          <div className="min-w-0 flex-1 pr-2">
-                            <div className="flex items-center gap-2">
-                              <h3 className="text-xl sm:text-2xl font-black text-neutral-900 leading-tight line-clamp-1">
+                        <div className="flex items-start justify-between gap-2 sm:gap-3 relative z-10">
+                          <div className="min-w-0 flex-1 pr-1 sm:pr-2">
+                            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                              <h3 className="text-lg sm:text-2xl font-black text-neutral-900 leading-tight line-clamp-1">
                                 {cat.name}
                               </h3>
                               <span
@@ -302,26 +302,26 @@ export default function AppMenuPage() {
                                 {count} {count === 1 ? "bowl" : "bowls"}
                               </span>
                             </div>
-                            <p className="text-[11px] text-neutral-500 mt-1 line-clamp-1 max-w-[260px] sm:max-w-[360px]">
+                            <p className="text-[11px] text-neutral-500 mt-1 line-clamp-1">
                               {cat.description || `Fresh ${cat.name.toLowerCase()} bowls crafted for ${activeSlotMeta.label.toLowerCase()}`}
                             </p>
-                            <div className="flex items-center gap-1.5 mt-2">
+                            <div className="flex items-center gap-1.5 mt-1.5 sm:mt-2">
                               <span className="w-2.5 h-2.5 rounded-full bg-[#F47835]" />
                               <span className="w-2.5 h-2.5 rounded-full bg-[#55C443]" />
                               <span className="w-2.5 h-2.5 rounded-full bg-[#FAD038]" />
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                             <span
                               style={{ backgroundColor: activeSlotMeta.color }}
-                              className={`w-8 h-8 rounded-full flex items-center justify-center shadow-xs ${activeSlotMeta.headerText}`}
+                              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shadow-xs ${activeSlotMeta.headerText}`}
                             >
-                              <Heart className="w-4 h-4 fill-current" />
+                              <Heart className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" />
                             </span>
                             <span
                               style={{ backgroundColor: activeSlotMeta.color }}
-                              className={`px-3 py-1 rounded-full text-xs font-black shadow-xs ${activeSlotMeta.headerText}`}
+                              className={`px-2.5 py-1 sm:px-3 rounded-full text-[11px] sm:text-xs font-black shadow-xs ${activeSlotMeta.headerText}`}
                             >
                               From ₹{minPrice}
                             </span>
@@ -329,19 +329,26 @@ export default function AppMenuPage() {
                         </div>
 
                         {/* Middle Sample Bowl Chips + Bottom Action */}
-                        <div className="relative z-10 max-w-[65%] space-y-2">
+                        <div className="relative z-10 pr-24 sm:pr-44 space-y-1.5 sm:space-y-2">
                           {catList.length > 0 && (
                             <div className="flex flex-wrap gap-1.5">
                               {catList.slice(0, 2).map((b: any, bIdx: number) => (
                                 <span
                                   key={b.ulid || bIdx}
-                                  className="px-2.5 py-1 rounded-lg bg-gray-100/90 text-[10px] font-bold text-neutral-700 truncate max-w-[140px]"
+                                  className={`px-2 sm:px-2.5 py-1 rounded-lg bg-gray-100/90 text-[10px] font-bold text-neutral-700 truncate max-w-[125px] sm:max-w-[150px] ${
+                                    bIdx === 1 ? "hidden sm:inline-block" : ""
+                                  }`}
                                 >
                                   {b.name}
                                 </span>
                               ))}
+                              {catList.length > 1 && (
+                                <span className="sm:hidden px-2 py-1 rounded-lg bg-purple-50 text-[10px] font-extrabold text-[#6C0EAD]">
+                                  +{catList.length - 1} more
+                                </span>
+                              )}
                               {catList.length > 2 && (
-                                <span className="px-2 py-1 rounded-lg bg-purple-50 text-[10px] font-extrabold text-[#6C0EAD]">
+                                <span className="hidden sm:inline-block px-2 py-1 rounded-lg bg-purple-50 text-[10px] font-extrabold text-[#6C0EAD]">
                                   +{catList.length - 2} more
                                 </span>
                               )}
@@ -352,8 +359,8 @@ export default function AppMenuPage() {
                           </p>
                         </div>
 
-                        {/* Enlarged Cropped Circular Bowl Image in Bottom-Right (matches Ref #2) */}
-                        <div className="pointer-events-none absolute -right-8 -bottom-14 sm:-right-10 sm:-bottom-16 w-44 h-44 sm:w-52 sm:h-52 rounded-full overflow-hidden shadow-lg bg-white border-4 border-white">
+                        {/* Enlarged Cropped Circular Bowl Image in Bottom-Right */}
+                        <div className="pointer-events-none z-0 absolute -right-5 -bottom-7 sm:-right-10 sm:-bottom-14 w-32 h-32 sm:w-52 sm:h-52 rounded-full overflow-hidden shadow-lg bg-white border-4 border-white">
                           <Image
                             src={previewImg}
                             alt={cat.name}
@@ -384,7 +391,7 @@ export default function AppMenuPage() {
             exit={{ opacity: 0 }}
             onClick={() => setModalState(null)}
             style={{ WebkitOverflowScrolling: "touch" }}
-            className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-xs overflow-y-auto overscroll-contain flex items-start sm:items-center justify-center sm:p-4"
+            className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-xs overflow-y-auto overscroll-contain flex items-center justify-center p-3 sm:p-4"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.96, y: 16 }}
@@ -392,7 +399,7 @@ export default function AppMenuPage() {
               exit={{ opacity: 0, scale: 0.96, y: 16 }}
               transition={{ duration: 0.2 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full sm:max-w-md min-h-full sm:min-h-0 bg-white sm:rounded-[32px] px-4 pt-3 pb-5 sm:p-6 shadow-2xl flex flex-col justify-start sm:justify-center"
+              className="w-full max-w-md my-auto bg-white rounded-[28px] sm:rounded-[32px] px-4 pt-4 pb-5 sm:p-6 shadow-2xl flex flex-col justify-center"
             >
               <BowlShowcaseContent
                 bowl={modalBowls[modalState.index]}

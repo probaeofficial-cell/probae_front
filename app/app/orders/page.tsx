@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -12,14 +12,28 @@ import {
   Flame,
   MapPin,
   Package,
+  RefreshCw,
   Search,
   X,
   XCircle,
 } from "lucide-react";
 import { CustomerAppShell } from "@/components/app/CustomerAppShell";
+import { BowlLoader } from "@/components/admin/BowlLoader";
 import { customerEndpoints } from "@/lib/customerApiService";
 import { useCustomerSession } from "@/lib/useCustomerSession";
 import { triggerHaptic } from "@/lib/haptics";
+
+const ORDERS_PAGE_LIMIT = 10;
+
+interface OrdersCacheEntry {
+  token: string;
+  orders: any[];
+  total: number;
+  hasMore: boolean;
+  page: number;
+}
+
+let ordersCache: OrdersCacheEntry | null = null;
 
 const STATUS_FILTERS = [
   { id: "ALL", label: "All Orders" },
@@ -30,9 +44,21 @@ const STATUS_FILTERS = [
 
 export default function AppOrdersPage() {
   const { token } = useCustomerSession();
-  const [orders, setOrders] = useState<any[]>([]);
+  const hasCachedForToken = Boolean(token && ordersCache?.token === token);
+  const [orders, setOrders] = useState<any[]>(() =>
+    hasCachedForToken ? ordersCache!.orders : []
+  );
   const [dbCategories, setDbCategories] = useState<{ ulid: string; name: string }[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<boolean>(() => !hasCachedForToken);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
+  const [page, setPage] = useState<number>(() => (hasCachedForToken ? ordersCache!.page : 1));
+  const [hasMore, setHasMore] = useState<boolean>(() =>
+    hasCachedForToken ? ordersCache!.hasMore : false
+  );
+  const [totalOrders, setTotalOrders] = useState<number>(() =>
+    hasCachedForToken ? ordersCache!.total : 0
+  );
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
@@ -168,14 +194,89 @@ export default function AppOrdersPage() {
       .catch(() => {});
   }, []);
 
+  const fetchOrdersPage = useCallback(
+    async (targetPage: number, mode: "initial" | "refresh" | "more" = "refresh") => {
+      if (!token) return;
+      if (mode === "initial") setLoading(true);
+      else if (mode === "more") setLoadingMore(true);
+      else setRefreshing(true);
+
+      try {
+        const res: any = await customerEndpoints.getCustomerOrders(
+          token,
+          targetPage,
+          ORDERS_PAGE_LIMIT
+        );
+        const incoming: any[] = Array.isArray(res?.orders) ? res.orders : [];
+        const total = Number(res?.total ?? incoming.length);
+        const nextHasMore = Boolean(res?.has_more);
+
+        if (targetPage === 1) {
+          setOrders(incoming);
+          setPage(1);
+          setTotalOrders(total);
+          setHasMore(nextHasMore);
+          ordersCache = {
+            token,
+            orders: incoming,
+            total,
+            hasMore: nextHasMore,
+            page: 1,
+          };
+        } else {
+          setOrders((prev) => {
+            const seen = new Set(prev.map((o) => o.ulid));
+            const merged = [...prev, ...incoming.filter((o) => !seen.has(o.ulid))];
+            ordersCache = {
+              token,
+              orders: merged,
+              total,
+              hasMore: nextHasMore,
+              page: targetPage,
+            };
+            return merged;
+          });
+          setPage(targetPage);
+          setTotalOrders(total);
+          setHasMore(nextHasMore);
+        }
+      } catch {
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+        setLoadingMore(false);
+      }
+    },
+    [token]
+  );
+
+  // Always revalidate real-time data on page entry and when returning to app (Capacitor / tab focus)
   useEffect(() => {
     if (!token) return;
-    customerEndpoints
-      .getCustomerOrders(token)
-      .then((res: any) => setOrders(res?.orders || []))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [token]);
+    const isCached = ordersCache?.token === token;
+    if (isCached && ordersCache) {
+      setOrders(ordersCache.orders);
+      setTotalOrders(ordersCache.total);
+      setHasMore(ordersCache.hasMore);
+      setPage(ordersCache.page);
+      setLoading(false);
+    }
+    void fetchOrdersPage(1, isCached ? "refresh" : "initial");
+
+    const onResume = () => {
+      if (document.visibilityState === "visible") {
+        void fetchOrdersPage(1, "refresh");
+      }
+    };
+    const onFocus = () => void fetchOrdersPage(1, "refresh");
+
+    document.addEventListener("visibilitychange", onResume);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", onResume);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [token, fetchOrdersPage]);
 
   const categoryOptions = useMemo(() => {
     const names = new Set<string>(dbCategories.map((c) => c.name));
@@ -216,9 +317,26 @@ export default function AppOrdersPage() {
   return (
     <CustomerAppShell
       headerContent={
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight">My Orders</h1>
-          <p className="text-white/80 text-xs sm:text-sm">Track your active &amp; past bowl deliveries</p>
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight">My Orders</h1>
+            <p className="text-white/80 text-xs sm:text-sm">
+              Track your active &amp; past bowl deliveries
+              {refreshing ? " • Updating..." : ""}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic("selection");
+              void fetchOrdersPage(1, "refresh");
+            }}
+            disabled={refreshing}
+            aria-label="Refresh orders"
+            className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 flex items-center justify-center text-white cursor-pointer transition disabled:opacity-60 shrink-0"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
+          </button>
         </div>
       }
     >
@@ -298,8 +416,9 @@ export default function AppOrdersPage() {
       </div>
 
       {loading ? (
-        <div className="bg-white rounded-3xl p-8 text-center text-xs font-bold text-gray-400 shadow-md">
-          Loading your orders...
+        <div className="bg-white rounded-3xl p-10 flex flex-col items-center justify-center gap-3 shadow-md border border-gray-100">
+          <BowlLoader className="w-9 h-9 text-[#6C0EAD]" />
+          <p className="text-xs font-bold text-gray-500">Loading your orders...</p>
         </div>
       ) : filteredOrders.length === 0 ? (
         <div className="bg-white rounded-3xl p-8 text-center shadow-lg border border-gray-100">
@@ -420,6 +539,27 @@ export default function AppOrdersPage() {
               </div>
             );
           })}
+
+          {hasMore && (
+            <div className="pt-2 flex justify-center">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() => {
+                  triggerHaptic("selection");
+                  void fetchOrdersPage(page + 1, "more");
+                }}
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-[#6C0EAD] hover:bg-[#580B8E] text-white text-xs font-extrabold shadow-md cursor-pointer transition disabled:opacity-60"
+              >
+                {loadingMore && <BowlLoader className="w-4 h-4 text-white" />}
+                <span>
+                  {loadingMore
+                    ? "Loading more orders..."
+                    : `Load More Orders (${orders.length} of ${totalOrders})`}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 

@@ -540,10 +540,10 @@ export const customerEndpoints = {
   },
 
   /**
-   * Fetch Authenticated Customer Orders
+   * Fetch Authenticated Customer Orders (Paginated)
    */
-  getCustomerOrders: async (token: string): Promise<any> => {
-    return await customerApi.get<any>("/customers/me/orders", {
+  getCustomerOrders: async (token: string, page = 1, limit = 10): Promise<any> => {
+    return await customerApi.get<any>(`/customers/me/orders?page=${page}&limit=${limit}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
   },
