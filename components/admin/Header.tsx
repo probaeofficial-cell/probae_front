@@ -260,14 +260,14 @@ export function Header() {
           </button>
 
           {isNotifOpen && (
-            <div className="absolute right-0 mt-3 w-[280px] sm:w-80 bg-white rounded-2xl shadow-[0_10px_40px_rgba(0,0,0,0.1)] border border-neutral-100 overflow-hidden z-50">
+            <div className="absolute right-0 mt-3 w-[300px] sm:w-96 bg-white rounded-2xl shadow-[0_10px_40px_rgba(0,0,0,0.1)] border border-neutral-100 overflow-hidden z-50">
               <div className="px-4 py-3 border-b border-neutral-100 flex items-center justify-between bg-neutral-50/50">
                 <span className="font-semibold text-neutral-800 text-sm">Notifications</span>
                 <button onClick={handleMarkAllRead} className="text-[11px] text-neutral-500 hover:text-neutral-800 font-medium">
                   Mark all as read
                 </button>
               </div>
-              <div className="max-h-80 overflow-y-auto">
+              <div className="max-h-80 overflow-y-auto overflow-x-hidden overscroll-contain divide-y divide-neutral-50">
                 {notifications.length === 0 ? (
                   <div className="p-6 text-center text-sm text-neutral-500">No new notifications</div>
                 ) : (
@@ -275,19 +275,19 @@ export function Header() {
                     <div
                       key={notif.id}
                       onClick={() => handleMarkRead(notif.ulid)}
-                      className={`px-4 py-3 border-b border-neutral-50 last:border-0 hover:bg-neutral-50 transition-colors cursor-pointer flex gap-3 ${
+                      className={`px-4 py-3 hover:bg-neutral-50 transition-colors cursor-pointer flex items-start gap-3 ${
                         !notif.is_read ? "bg-blue-50/30" : ""
                       }`}
                     >
-                      <div className="mt-0.5">
+                      <div className="mt-1.5 shrink-0">
                         {!notif.is_read ? (
                           <div className="w-2 h-2 rounded-full bg-blue-500" />
                         ) : (
                           <Check className="w-3 h-3 text-neutral-400" />
                         )}
                       </div>
-                      <div>
-                        <p className={`text-sm ${!notif.is_read ? "text-neutral-800 font-medium" : "text-neutral-600"}`}>
+                      <div className="min-w-0 flex-1">
+                        <p className={`text-xs sm:text-sm leading-snug break-words [overflow-wrap:anywhere] ${!notif.is_read ? "text-neutral-800 font-medium" : "text-neutral-600"}`}>
                           {notif.message}
                         </p>
                         <p className="text-[10px] text-neutral-400 mt-1">{formatTimeAgo(notif.created_at)}</p>

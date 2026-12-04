@@ -62,6 +62,7 @@ export default function CustomerProfilePage() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [savedLocations, setSavedLocations] = useState<SavedLocationItem[]>([]);
+  const [availableCoupons, setAvailableCoupons] = useState<any[]>([]);
   const [addressModalOpen, setAddressModalOpen] = useState(false);
   const [editingLocation, setEditingLocation] = useState<SavedLocationItem | null>(null);
   const [pinningLocId, setPinningLocId] = useState<string | null>(null);
@@ -73,6 +74,14 @@ export default function CustomerProfilePage() {
       .then((res: any) => {
         if (Array.isArray(res?.locations)) {
           setSavedLocations(res.locations);
+        }
+      })
+      .catch(() => {});
+    customerEndpoints
+      .getAvailableCustomerCoupons(token)
+      .then((res: any) => {
+        if (Array.isArray(res?.coupons)) {
+          setAvailableCoupons(res.coupons);
         }
       })
       .catch(() => {});
@@ -603,13 +612,41 @@ export default function CustomerProfilePage() {
               </button>
 
               {expandedPanel === "coupons" && (
-                <div className="bg-amber-50/70 rounded-2xl p-4 border border-amber-200 text-xs space-y-1.5">
-                  <p className="font-extrabold text-neutral-900">
-                    WELCOME20 — <span className="text-[#F47835]">20% OFF</span> on checkout
-                  </p>
-                  <p className="font-extrabold text-neutral-900">
-                    PROBAE10 — <span className="text-[#41A64E]">10% OFF</span> on any bowl order
-                  </p>
+                <div className="bg-amber-50/70 rounded-2xl p-4 border border-amber-200 text-xs space-y-2">
+                  {availableCoupons.length === 0 ? (
+                    <p className="text-neutral-600 font-semibold">
+                      No active coupons available for you right now.
+                    </p>
+                  ) : (
+                    availableCoupons.map((c) => (
+                      <div
+                        key={c.ulid}
+                        className="bg-white rounded-xl p-2.5 border border-amber-100 flex items-center justify-between gap-2"
+                      >
+                        <div>
+                          <p className="font-extrabold text-neutral-900">
+                            {c.code} —{" "}
+                            <span className="text-[#F47835]">
+                              {c.discount_type === "PERCENT"
+                                ? `${c.discount_value}% OFF`
+                                : `₹${c.discount_value} OFF`}
+                            </span>
+                          </p>
+                          {c.description && (
+                            <p className="text-[11px] text-neutral-500">{c.description}</p>
+                          )}
+                          {c.valid_until && (
+                            <p className="text-[10px] text-neutral-400 mt-0.5">
+                              Valid until {new Date(c.valid_until).toLocaleDateString()}
+                            </p>
+                          )}
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-[#41A64E] text-[10px] font-bold shrink-0">
+                          1 Use
+                        </span>
+                      </div>
+                    ))
+                  )}
                 </div>
               )}
 

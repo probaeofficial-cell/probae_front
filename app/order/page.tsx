@@ -233,19 +233,21 @@ function CartCheckoutContent() {
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <div className="flex items-center gap-1 bg-white rounded-xl p-1 border border-purple-200">
+                    <div className="flex items-center gap-1 bg-white rounded-xl p-1 border border-purple-200 text-gray-900 shadow-2xs">
                       <button
                         type="button"
                         onClick={() => updateQty(item.bowl_ulid, item.quantity - 1)}
-                        className="w-7 h-7 rounded-lg hover:bg-gray-100 flex items-center justify-center cursor-pointer"
+                        className="w-7 h-7 rounded-lg bg-gray-50 hover:bg-purple-50 text-gray-800 flex items-center justify-center cursor-pointer transition"
                       >
                         <Minus className="w-3.5 h-3.5" />
                       </button>
-                      <span className="w-5 text-center text-xs font-black">{item.quantity}</span>
+                      <span className="w-6 text-center text-xs font-black text-gray-900">
+                        {item.quantity}
+                      </span>
                       <button
                         type="button"
                         onClick={() => updateQty(item.bowl_ulid, item.quantity + 1)}
-                        className="w-7 h-7 rounded-lg hover:bg-gray-100 flex items-center justify-center cursor-pointer"
+                        className="w-7 h-7 rounded-lg bg-gray-50 hover:bg-purple-50 text-gray-800 flex items-center justify-center cursor-pointer transition"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
@@ -254,7 +256,7 @@ function CartCheckoutContent() {
                       type="button"
                       onClick={() => updateQty(item.bowl_ulid, 0)}
                       aria-label="Remove item"
-                      className="p-2 text-gray-400 hover:text-red-600 cursor-pointer"
+                      className="p-2 text-gray-500 hover:text-red-600 cursor-pointer transition"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

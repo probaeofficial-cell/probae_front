@@ -4,8 +4,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion, PanInfo } from "framer-motion";
+import { AnimatePresence, animate, motion, PanInfo, useMotionValue, useTransform } from "framer-motion";
 import {
+  AlertTriangle,
   ArrowLeft,
   Building2,
   Check,
@@ -264,9 +265,13 @@ export default function AppCartPage() {
   const [addressModalOpen, setAddressModalOpen] = useState(false);
   const [paymentChoice, setPaymentChoice] = useState<"UPI" | "CARD" | "NETBANKING" | "COD">("UPI");
   const [promoInput, setPromoInput] = useState("");
-  const [appliedPromo, setAppliedPromo] = useState<{ code: string; discountPct: number } | null>(
-    null
-  );
+  const [appliedPromo, setAppliedPromo] = useState<{
+    code: string;
+    discountAmount: number;
+    label: string;
+  } | null>(null);
+  const [availableCoupons, setAvailableCoupons] = useState<any[]>([]);
+  const [validatingPromo, setValidatingPromo] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [paymentStage, setPaymentStage] = useState<"idle" | "awaiting" | "confirming">("idle");
   const [errorMsg, setErrorMsg] = useState("");
@@ -280,6 +285,29 @@ export default function AppCartPage() {
     { type: "item"; item: CartItem } | { type: "clear" } | null
   >(null);
   const sliderTrackRef = useRef<HTMLDivElement>(null);
+  const [maxSlideX, setMaxSlideX] = useState(240);
+  const slideX = useMotionValue(0);
+  const slideFillWidth = useTransform(slideX, (v) => Math.max(0, v + 48));
+  const slideTextOpacity = useTransform(slideX, [0, Math.max(80, maxSlideX * 0.55)], [1, 0]);
+
+  useEffect(() => {
+    const updateWidth = () => {
+      if (sliderTrackRef.current) {
+        // track width - horizontal padding (12px) - thumb width (44px)
+        const next = Math.max(120, sliderTrackRef.current.clientWidth - 56);
+        setMaxSlideX(next);
+      }
+    };
+    updateWidth();
+    window.addEventListener("resize", updateWidth);
+    return () => window.removeEventListener("resize", updateWidth);
+  }, [step, items.length]);
+
+  useEffect(() => {
+    if (!isSubmitting && !orderResult) {
+      animate(slideX, 0, { type: "spring", stiffness: 320, damping: 28 });
+    }
+  }, [isSubmitting, orderResult, slideX]);
 
   useEffect(() => {
     customerEndpoints
@@ -291,6 +319,18 @@ export default function AppCartPage() {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    customerEndpoints
+      .getAvailableCustomerCoupons(token)
+      .then((res: any) => {
+        if (Array.isArray(res?.coupons)) {
+          setAvailableCoupons(res.coupons);
+        }
+      })
+      .catch(() => {});
+  }, [token]);
 
   useEffect(() => {
     if (!token) return;
@@ -349,6 +389,29 @@ export default function AppCartPage() {
     );
   }, [items]);
 
+  const distinctMealSlots = useMemo(() => {
+    const seen = new Map<string, string>();
+    items.forEach((i) => {
+      const raw = (i.meal_slot || "Lunch").trim();
+      const key = raw.toLowerCase();
+      if (!seen.has(key)) seen.set(key, raw);
+    });
+    return Array.from(seen.values());
+  }, [items]);
+
+  const hasMultipleMealSlots = distinctMealSlots.length > 1;
+
+  const handleKeepOnlySlot = (slotToKeep: string) => {
+    const targetKey = slotToKeep.trim().toLowerCase();
+    items.forEach((i) => {
+      if ((i.meal_slot || "Lunch").trim().toLowerCase() !== targetKey) {
+        updateQty(i.bowl_ulid, 0);
+      }
+    });
+    setErrorMsg("");
+    triggerHaptic("impact");
+  };
+
   const orderWindowStatus = useMemo(() => checkOrderWindow(sysSettings), [sysSettings]);
 
   const distanceKm = useMemo(() => {
@@ -368,23 +431,36 @@ export default function AppCartPage() {
     return Math.round(billable * perKm * 100) / 100;
   }, [totalAmount, distanceKm, sysSettings]);
 
-  const promoDiscount = appliedPromo
-    ? Math.round((totalAmount * appliedPromo.discountPct) / 100)
-    : 0;
+  const promoDiscount = appliedPromo ? appliedPromo.discountAmount : 0;
   const grandTotal = Math.max(0, totalAmount + deliveryCharge - promoDiscount);
 
-  const handleApplyPromo = () => {
-    const code = promoInput.trim().toUpperCase();
-    if (!code) return;
-    if (code === "WELCOME20") {
-      setAppliedPromo({ code, discountPct: 20 });
-      triggerHaptic("success");
-    } else if (code === "PROBAE10") {
-      setAppliedPromo({ code, discountPct: 10 });
-      triggerHaptic("success");
-    } else {
+  const handleApplyPromo = async (overrideCode?: string) => {
+    const code = (overrideCode ?? promoInput).trim().toUpperCase();
+    if (!code || !token || validatingPromo) return;
+    setValidatingPromo(true);
+    setErrorMsg("");
+    try {
+      const res = await customerEndpoints.validateCustomerCoupon(code, totalAmount, token);
+      if (res?.valid && res?.coupon) {
+        const c = res.coupon;
+        const label =
+          c.discount_type === "PERCENT"
+            ? `${c.discount_value}% OFF`
+            : `₹${c.discount_value} OFF`;
+        setPromoInput(c.code);
+        setAppliedPromo({
+          code: c.code,
+          discountAmount: Number(res.discount_amount || 0),
+          label,
+        });
+        triggerHaptic("success");
+      }
+    } catch (err: any) {
       setAppliedPromo(null);
-      setErrorMsg("Invalid promo code. Try WELCOME20.");
+      setErrorMsg(err?.message || "Invalid or expired coupon code.");
+      triggerHaptic("error");
+    } finally {
+      setValidatingPromo(false);
     }
   };
 
@@ -406,6 +482,13 @@ export default function AppCartPage() {
 
   const handleConfirmOrder = async () => {
     if (items.length === 0 || !token || isSubmitting) return;
+    if (hasMultipleMealSlots) {
+      setErrorMsg(
+        `One order can only include bowls from a single meal slot (${distinctMealSlots.join(", ")}). Please keep one meal slot to proceed.`
+      );
+      triggerHaptic("error");
+      return;
+    }
     if (!orderWindowStatus.isOpen) {
       setErrorMsg(orderWindowStatus.message || "Orders are currently outside the order window.");
       return;
@@ -450,6 +533,7 @@ export default function AppCartPage() {
           location_id: selectedLocationId || undefined,
           save_location: setDefaultAddress && Boolean(composedAddress),
           location_label: addressLabel,
+          coupon_code: appliedPromo?.code,
           payment_method: apiPaymentMethod,
         },
         token
@@ -735,16 +819,49 @@ export default function AppCartPage() {
                 </div>
               </div>
 
+              {/* Single Meal Slot Warning & Validation */}
+              {hasMultipleMealSlots && (
+                <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs space-y-2">
+                  <div className="flex items-start gap-2 text-amber-900">
+                    <AlertTriangle className="w-4 h-4 text-[#F47835] shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-extrabold">
+                        Multiple meal slots in cart ({distinctMealSlots.join(", ")})
+                      </p>
+                      <p className="text-[11px] text-amber-800 mt-0.5 leading-relaxed">
+                        Only <strong>one meal slot</strong> is allowed per order (you can add any number of bowls within the same meal slot). Keep one slot to checkout:
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 pl-6">
+                    {distinctMealSlots.map((slot) => (
+                      <button
+                        key={slot}
+                        type="button"
+                        onClick={() => handleKeepOnlySlot(slot)}
+                        className="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-100 border border-amber-300 text-[11px] font-extrabold text-amber-900 cursor-pointer transition"
+                      >
+                        Keep only {slot}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Proceed to Checkout CTA */}
               <button
                 type="button"
+                disabled={hasMultipleMealSlots}
                 onClick={() => {
+                  if (hasMultipleMealSlots) return;
                   triggerHaptic("impact");
                   setStep("checkout");
                 }}
-                className="w-full mt-5 py-4 rounded-2xl bg-[#6C0EAD] hover:bg-[#5B0B94] text-white font-bold text-sm shadow-lg cursor-pointer active:scale-[0.99] transition"
+                className="w-full mt-5 py-4 rounded-2xl bg-[#6C0EAD] hover:bg-[#5B0B94] disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-lg cursor-pointer active:scale-[0.99] transition"
               >
-                Proceed to Checkout
+                {hasMultipleMealSlots
+                  ? "Select One Meal Slot to Proceed"
+                  : "Proceed to Checkout"}
               </button>
             </motion.div>
           ) : (
@@ -1106,10 +1223,10 @@ export default function AppCartPage() {
                   {/* Payment Method 4-card row */}
                   <div>
                     <h3 className="text-sm font-extrabold text-neutral-900 mb-2">Payment Method</h3>
-                    <div className="grid grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {[
                         { id: "UPI", label: "UPI", Icon: Smartphone },
-                        { id: "CARD", label: "Credit/Debit Cards", Icon: CreditCard },
+                        { id: "CARD", label: "Credit / Debit Cards", Icon: CreditCard },
                         { id: "NETBANKING", label: "Mobile Banking", Icon: Landmark },
                         { id: "COD", label: "Cash-on Delivery", Icon: Truck },
                       ].map(({ id, label, Icon }) => {
@@ -1122,13 +1239,13 @@ export default function AppCartPage() {
                               triggerHaptic("selection");
                               setPaymentChoice(id as any);
                             }}
-                            className={`relative rounded-2xl border p-2.5 flex flex-col items-start justify-between min-h-[100px] text-left transition cursor-pointer ${
+                            className={`relative min-w-0 rounded-2xl border p-2.5 flex flex-col items-start justify-between min-h-[96px] text-left transition cursor-pointer ${
                               selected
                                 ? "border-[#41A64E] bg-emerald-50/40 shadow-sm"
                                 : "border-gray-300/80 bg-white hover:border-gray-400"
                             }`}
                           >
-                            <span className="text-[10px] font-extrabold text-neutral-800 leading-tight">
+                            <span className="w-full text-[10px] font-extrabold text-neutral-800 leading-tight break-words">
                               {label}
                             </span>
                             <div className="w-full flex items-center justify-center my-1">
@@ -1150,24 +1267,56 @@ export default function AppCartPage() {
                   </div>
 
                   {/* Promo Code */}
-                  <div className="bg-white rounded-2xl border border-gray-200 p-1.5 pl-3.5 flex items-center gap-2">
-                    <span className="text-[11px] font-bold text-neutral-500 shrink-0">
-                      Promo Code:
-                    </span>
-                    <input
-                      type="text"
-                      value={promoInput}
-                      onChange={(e) => setPromoInput(e.target.value)}
-                      placeholder="Enter code (e.g. WELCOME20)"
-                      className="flex-1 min-w-0 text-xs font-semibold text-neutral-900 focus:outline-none bg-transparent"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleApplyPromo}
-                      className="px-4 py-2 rounded-xl bg-[#41A64E] hover:bg-[#389443] text-white text-xs font-bold cursor-pointer transition shrink-0"
-                    >
-                      Apply
-                    </button>
+                  <div className="space-y-2">
+                    <div className="bg-white rounded-2xl border border-gray-200 p-1.5 pl-3.5 flex items-center gap-2">
+                      <span className="text-[11px] font-bold text-neutral-500 shrink-0">
+                        Promo Code:
+                      </span>
+                      <input
+                        type="text"
+                        value={promoInput}
+                        onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                        placeholder="Enter coupon code"
+                        className="flex-1 min-w-0 text-xs font-semibold text-neutral-900 uppercase focus:outline-none bg-transparent"
+                      />
+                      {appliedPromo ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAppliedPromo(null);
+                            setPromoInput("");
+                          }}
+                          className="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold cursor-pointer transition shrink-0"
+                        >
+                          Remove
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={validatingPromo}
+                          onClick={() => handleApplyPromo()}
+                          className="px-4 py-2 rounded-xl bg-[#41A64E] hover:bg-[#389443] text-white text-xs font-bold cursor-pointer transition shrink-0 disabled:opacity-60"
+                        >
+                          {validatingPromo ? "..." : "Apply"}
+                        </button>
+                      )}
+                    </div>
+
+                    {availableCoupons.length > 0 && !appliedPromo && (
+                      <div className="flex flex-wrap items-center gap-1.5 px-1">
+                        <span className="text-[10px] font-bold text-neutral-400">Available:</span>
+                        {availableCoupons.map((c) => (
+                          <button
+                            key={c.ulid}
+                            type="button"
+                            onClick={() => handleApplyPromo(c.code)}
+                            className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-[10px] font-extrabold text-[#F47835] cursor-pointer transition"
+                          >
+                            {c.code} ({c.discount_type === "PERCENT" ? `${c.discount_value}%` : `₹${c.discount_value}`} OFF)
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {/* Totals Breakdown */}
@@ -1186,7 +1335,7 @@ export default function AppCartPage() {
                           Promo Code <span className="font-extrabold">({appliedPromo.code})</span>
                         </span>
                         <span>
-                          - {promoDiscount.toFixed(2)} ({appliedPromo.discountPct}%)
+                          - ₹{promoDiscount.toFixed(2)} ({appliedPromo.label})
                         </span>
                       </div>
                     )}
@@ -1205,6 +1354,34 @@ export default function AppCartPage() {
                     </div>
                   </div>
 
+                  {hasMultipleMealSlots && (
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs space-y-2">
+                      <div className="flex items-start gap-2 text-amber-900">
+                        <AlertTriangle className="w-4 h-4 text-[#F47835] shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-extrabold">
+                            Multiple meal slots detected ({distinctMealSlots.join(", ")})
+                          </p>
+                          <p className="text-[11px] text-amber-800 mt-0.5">
+                            One order can only include bowls from a single meal slot. Keep one slot to place your order:
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 pl-6">
+                        {distinctMealSlots.map((slot) => (
+                          <button
+                            key={slot}
+                            type="button"
+                            onClick={() => handleKeepOnlySlot(slot)}
+                            className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-[10px] font-extrabold text-amber-900 cursor-pointer transition"
+                          >
+                            Keep only {slot}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {!orderWindowStatus.isOpen && (
                     <p className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
                       {orderWindowStatus.message}
@@ -1221,21 +1398,49 @@ export default function AppCartPage() {
                   <div
                     ref={sliderTrackRef}
                     className={`relative w-full h-14 rounded-2xl p-1.5 flex items-center overflow-hidden shadow-lg select-none ${
-                      orderWindowStatus.isOpen ? "bg-[#6C0EAD]" : "bg-gray-300"
+                      orderWindowStatus.isOpen && !hasMultipleMealSlots
+                        ? "bg-[#6C0EAD]"
+                        : "bg-gray-300"
                     }`}
                   >
+                    {/* Dynamic Slide Fill */}
+                    {orderWindowStatus.isOpen && !hasMultipleMealSlots && (
+                      <motion.div
+                        style={{ width: slideFillWidth }}
+                        className="absolute left-0 inset-y-0 bg-[#41A64E] rounded-2xl pointer-events-none"
+                      />
+                    )}
+
                     <motion.div
-                      drag={!isSubmitting && orderWindowStatus.isOpen ? "x" : false}
-                      dragConstraints={{ left: 0, right: 200 }}
-                      dragElastic={0.05}
-                      dragSnapToOrigin
-                      onDragEnd={(_e, info) => {
-                        if (orderWindowStatus.isOpen && info.offset.x > 120) {
+                      style={{ x: slideX }}
+                      drag={
+                        !isSubmitting && orderWindowStatus.isOpen && !hasMultipleMealSlots
+                          ? "x"
+                          : false
+                      }
+                      dragConstraints={{ left: 0, right: maxSlideX }}
+                      dragElastic={0.02}
+                      dragMomentum={false}
+                      onDragEnd={() => {
+                        const canPay =
+                          !isSubmitting && orderWindowStatus.isOpen && !hasMultipleMealSlots;
+                        if (canPay && slideX.get() >= maxSlideX * 0.65) {
+                          animate(slideX, maxSlideX, {
+                            type: "spring",
+                            stiffness: 380,
+                            damping: 30,
+                          });
                           handleConfirmOrder();
+                        } else {
+                          animate(slideX, 0, {
+                            type: "spring",
+                            stiffness: 350,
+                            damping: 28,
+                          });
                         }
                       }}
                       className={`relative z-10 w-11 h-11 rounded-xl bg-white flex items-center justify-center shadow-md shrink-0 ${
-                        orderWindowStatus.isOpen
+                        orderWindowStatus.isOpen && !hasMultipleMealSlots
                           ? "text-[#6C0EAD] cursor-grab active:cursor-grabbing"
                           : "text-gray-400 cursor-not-allowed"
                       }`}
@@ -1247,18 +1452,30 @@ export default function AppCartPage() {
                       )}
                     </motion.div>
 
-                    <button
+                    <motion.button
                       type="button"
-                      onClick={handleConfirmOrder}
-                      disabled={isSubmitting || !orderWindowStatus.isOpen}
-                      className="flex-1 text-center text-white font-extrabold text-sm tracking-tight cursor-pointer pr-4 disabled:cursor-not-allowed"
+                      style={{ opacity: slideTextOpacity }}
+                      onClick={() => {
+                        if (isSubmitting || !orderWindowStatus.isOpen || hasMultipleMealSlots) return;
+                        animate(slideX, maxSlideX, {
+                          duration: 0.25,
+                          ease: "easeOut",
+                        });
+                        handleConfirmOrder();
+                      }}
+                      disabled={
+                        isSubmitting || !orderWindowStatus.isOpen || hasMultipleMealSlots
+                      }
+                      className="relative z-10 flex-1 text-center text-white font-extrabold text-sm tracking-tight cursor-pointer pr-4 disabled:cursor-not-allowed"
                     >
-                      {!orderWindowStatus.isOpen
+                      {hasMultipleMealSlots
+                        ? "Keep One Meal Slot to Pay"
+                        : !orderWindowStatus.isOpen
                         ? "Order Window Closed"
                         : isSubmitting
                         ? "Confirming Order..."
                         : `Slide to Pay  |  ₹${grandTotal.toFixed(2)}`}
-                    </button>
+                    </motion.button>
                   </div>
                 </div>
               </div>

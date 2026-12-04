@@ -369,6 +369,12 @@ export const endpoints = {
   public: createPublicApi(api),
   enquiries: createEnquiriesApi(api),
   badges: createBadgesApi(api),
+  coupons: {
+    list: () => api.get<any>("/admin/coupons/"),
+    create: (payload: any) => api.post<any>("/admin/coupons/", payload),
+    update: (ulid: string, payload: any) => api.patch<any>(`/admin/coupons/${ulid}`, payload),
+    delete: (ulid: string) => api.del<any>(`/admin/coupons/${ulid}`),
+  },
 };
 
 // Export dedicated customer-side API client & endpoints

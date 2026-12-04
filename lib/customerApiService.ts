@@ -455,6 +455,7 @@ export const customerEndpoints = {
       location_id?: string;
       save_location?: boolean;
       location_label?: string;
+      coupon_code?: string;
       payment_method?: string;
       payment_reference?: string;
     },
@@ -510,6 +511,32 @@ export const customerEndpoints = {
     return await customerApi.del<any>(`/customers/me/locations/${encodeURIComponent(locationId)}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
+  },
+
+  /**
+   * Fetch available unused ORDER coupons for the customer
+   */
+  getAvailableCustomerCoupons: async (token: string): Promise<any> => {
+    return await customerApi.get<any>("/customers/me/coupons/available", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  /**
+   * Validate a coupon code for normal orders
+   */
+  validateCustomerCoupon: async (
+    code: string,
+    orderAmount: number,
+    token: string
+  ): Promise<any> => {
+    return await customerApi.post<any>(
+      "/customers/me/coupons/validate",
+      { code, order_amount: orderAmount, coupon_type: "ORDER" },
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
   },
 
   /**

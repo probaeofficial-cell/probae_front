@@ -16,6 +16,7 @@ import {
   MessageSquare,
   ShieldCheck,
   Award,
+  Tag,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionCode } from "@/lib/permissions";
 
@@ -197,6 +198,7 @@ export const MAIN_MENU: Record<string, MenuItem> = {
     },
   },
   enquiries: { label: "Enquiries", icon: MessageSquare, path: "/admin/enquiries", roles: ["ADMIN"] },
+  coupons: { label: "Coupons", icon: Tag, path: "/admin/coupons", roles: ["ADMIN"] },
   accessRoles: { label: "Roles & Permissions", icon: ShieldCheck, path: "/admin/settings/roles", roles: ["ADMIN"] },
 };
 
