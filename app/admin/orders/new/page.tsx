@@ -196,11 +196,35 @@ function NewOrderPageContent() {
     setBowlSearch("");
   }, [selectedMealSlot, mealCategories]);
 
+  // Also run server-side bowl search (debounced) when typing so >100 bowls are searchable
+  useEffect(() => {
+    if (selectedBowl || !selectedMealSlot || mealCategories.length === 0) return;
+    const cat = mealCategories.find(c => (c.slug === selectedMealSlot || c.name === selectedMealSlot));
+    if (!cat) return;
+
+    const q = bowlSearch.trim();
+    const timer = setTimeout(async () => {
+      try {
+        const bowlData = await endpoints.bowls.getBowls(1, 100, q || undefined, cat.ulid) as any;
+        if (bowlData.items) setBowls(bowlData.items || []);
+        else if (bowlData.bowls) setBowls(bowlData.bowls || []);
+      } catch (e) {
+        console.error(e);
+      }
+    }, 220);
+
+    return () => clearTimeout(timer);
+  }, [bowlSearch, selectedBowl, selectedMealSlot, mealCategories]);
+
   const filteredCustomers = customers.filter(c => c.name.toLowerCase().includes(customerSearch.toLowerCase()) || c.phone.includes(customerSearch));
-  const filteredBowls = bowls.filter(b => 
-    b.name.toLowerCase().includes(bowlSearch.toLowerCase()) || 
-    (b.bowl_code && b.bowl_code.toLowerCase().includes(bowlSearch.toLowerCase()))
-  );
+  const bowlQuery = bowlSearch.trim().toLowerCase();
+  const filteredBowls = bowls.filter(b => {
+    if (!bowlQuery) return true;
+    const name = String(b.name || "").toLowerCase();
+    const code = String(b.bowl_code || b.code || "").toLowerCase();
+    const combined = code ? `${name} [${code}]` : name;
+    return name.includes(bowlQuery) || (code && code.includes(bowlQuery)) || combined.includes(bowlQuery);
+  });
 
   const changeScalingStrategy = async (nextStrategy: ScalingStrategy) => {
     setScalingStrategy(nextStrategy);
@@ -651,7 +675,7 @@ function NewOrderPageContent() {
                     <input
                       type="text"
                       placeholder="Search bowls (e.g. BOWL-001)..."
-                      value={selectedBowl ? (selectedBowl.bowl_code ? `${selectedBowl.name} [${selectedBowl.bowl_code}]` : selectedBowl.name) : bowlSearch}
+                      value={selectedBowl ? ((selectedBowl.bowl_code || selectedBowl.code) ? `${selectedBowl.name} [${selectedBowl.bowl_code || selectedBowl.code}]` : selectedBowl.name) : bowlSearch}
                       onChange={(e) => {
                         setBowlSearch(e.target.value);
                         setSelectedBowl(null);
@@ -665,21 +689,24 @@ function NewOrderPageContent() {
                         {filteredBowls.length === 0 ? (
                           <div className="p-4 text-sm text-neutral-500 text-center">No bowls found</div>
                         ) : (
-                          filteredBowls.map(b => (
-                            <div 
-                              key={b.ulid}
-                              className="px-4 py-3 hover:bg-neutral-50 cursor-pointer border-b border-neutral-100 last:border-0"
-                              onClick={() => {
-                                setSelectedBowl(b);
-                                setBowlSearch(b.bowl_code ? `${b.name} [${b.bowl_code}]` : b.name);
-                                setIsBowlOpen(false);
-                              }}
-                            >
-                              <div className="font-bold text-neutral-900">
-                                {b.name} {b.bowl_code && <span className="text-neutral-500 font-normal">[{b.bowl_code}]</span>}
+                          filteredBowls.map(b => {
+                            const bCode = b.bowl_code || b.code;
+                            return (
+                              <div 
+                                key={b.ulid}
+                                className="px-4 py-3 hover:bg-neutral-50 cursor-pointer border-b border-neutral-100 last:border-0"
+                                onClick={() => {
+                                  setSelectedBowl(b);
+                                  setBowlSearch(b.name);
+                                  setIsBowlOpen(false);
+                                }}
+                              >
+                                <div className="font-bold text-neutral-900">
+                                  {b.name} {bCode && <span className="text-neutral-500 font-normal">[{bCode}]</span>}
+                                </div>
                               </div>
-                            </div>
-                          ))
+                            );
+                          })
                         )}
                       </div>
                     )}
