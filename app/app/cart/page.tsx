@@ -905,15 +905,16 @@ export default function AppCartPage() {
                       <div className="space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="text-[11px] font-bold text-neutral-500">
-                            Saved Addresses
+                            Saved Addresses ({savedLocations.length}/10)
                           </span>
                           <button
                             type="button"
+                            disabled={savedLocations.length >= 10}
                             onClick={() => setAddressModalOpen(true)}
-                            className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#6C0EAD] hover:underline cursor-pointer"
+                            className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#6C0EAD] hover:underline cursor-pointer disabled:text-neutral-400 disabled:no-underline disabled:cursor-not-allowed"
                           >
                             <Plus className="w-3 h-3" />
-                            <span>Add New Address</span>
+                            <span>{savedLocations.length >= 10 ? "Max 10 Reached" : "Add New Address"}</span>
                           </button>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

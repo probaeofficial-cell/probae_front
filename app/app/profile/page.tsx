@@ -445,18 +445,19 @@ export default function CustomerProfilePage() {
                 <div className="bg-white rounded-2xl p-4 border border-purple-100 text-xs space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-[11px] font-bold text-neutral-500">
-                      Organize addresses by type (Home, Office, etc.)
+                      Organize addresses by type ({savedLocations.length}/10 saved)
                     </p>
                     <button
                       type="button"
+                      disabled={savedLocations.length >= 10}
                       onClick={() => {
                         setEditingLocation(null);
                         setAddressModalOpen(true);
                       }}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#6C0EAD] hover:bg-[#580B8E] text-white text-[11px] font-extrabold cursor-pointer transition shrink-0"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#6C0EAD] hover:bg-[#580B8E] disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-[11px] font-extrabold cursor-pointer transition shrink-0"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Add Address</span>
+                      <span>{savedLocations.length >= 10 ? "Limit Reached (10)" : "Add Address"}</span>
                     </button>
                   </div>
 
