@@ -39,7 +39,10 @@ import { createBadgesApi } from "./api/sections/badges";
 
 // ─── Base URL ────────────────────────────────────────────────────────────────
 // Read the backend base URL from environment variables.
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "https://api.probae.in/api/v1";
+const BASE_URL =
+  typeof window !== "undefined" && window.location.hostname.endsWith(".devtunnels.ms")
+    ? "/api/v1"
+    : process.env.NEXT_PUBLIC_API_URL || "https://api.probae.in/api/v1";
 
 // ─── Types & Interfaces ──────────────────────────────────────────────────────
 export interface FetchOptions extends Omit<RequestInit, "body"> {

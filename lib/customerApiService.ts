@@ -10,7 +10,10 @@
  * 4. Graceful error handling returning typed errors or safe defaults.
  */
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "https://api.probae.in/api/v1";
+const BASE_URL =
+  typeof window !== "undefined" && window.location.hostname.endsWith(".devtunnels.ms")
+    ? "/api/v1"
+    : process.env.NEXT_PUBLIC_API_URL || "https://api.probae.in/api/v1";
 
 export interface CustomerFetchOptions extends Omit<RequestInit, "body"> {
   body?: any;
@@ -520,6 +523,26 @@ export const customerEndpoints = {
       `/customers/me/orders-calories?page=${page}&limit=${limit}`,
       { headers: { Authorization: `Bearer ${token}` } }
     );
+  },
+
+  /**
+   * Fetch authenticated customer's isolated Dashboard analytics (Day/Week/Month/Year + Date)
+   */
+  getCustomerDashboard: async (
+    token: string,
+    params: { period?: "day" | "week" | "month" | "year"; target_date?: string; page?: number; limit?: number } = {}
+  ): Promise<any> => {
+    const qs = new URLSearchParams({
+      period: params.period || "day",
+      page: String(params.page ?? 1),
+      limit: String(params.limit ?? 10),
+    });
+    if (params.target_date) {
+      qs.set("target_date", params.target_date);
+    }
+    return await customerApi.get<any>(`/customers/me/dashboard?${qs.toString()}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
   },
 
   /**

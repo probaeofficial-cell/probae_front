@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Heart,
+  LayoutDashboard,
 } from "lucide-react";
 import { useCustomerSession } from "@/lib/useCustomerSession";
 import { useCart } from "@/lib/cartStore";
@@ -193,6 +194,14 @@ export function CustomerAppShell({
                       )}
                     </div>
                   </div>
+                  <Link
+                    href="/app/dashboard"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-gray-800 hover:bg-purple-50 hover:text-[#6C0EAD]"
+                  >
+                    <LayoutDashboard className="w-4 h-4 text-[#6C0EAD]" />
+                    <span>Dashboard</span>
+                  </Link>
                   <Link
                     href="/app/profile"
                     onClick={() => setMenuOpen(false)}

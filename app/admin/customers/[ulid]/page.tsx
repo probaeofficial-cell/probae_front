@@ -58,6 +58,7 @@ export default function CustomerDetailPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isEditMode, setIsEditMode] = useState(false);
   const [togglingUserStatus, setTogglingUserStatus] = useState(false);
+  const [showToggleUserModal, setShowToggleUserModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
@@ -952,27 +953,7 @@ export default function CustomerDetailPage() {
                           <button
                             type="button"
                             disabled={togglingUserStatus}
-                            onClick={async () => {
-                              try {
-                                setTogglingUserStatus(true);
-                                const res: any = await endpoints.customers.toggleUserStatus(customer.ulid);
-                                setCustomer((prev: any) =>
-                                  prev
-                                    ? {
-                                        ...prev,
-                                        user_account: {
-                                          ...prev.user_account,
-                                          is_active: Boolean(res?.is_active),
-                                        },
-                                      }
-                                    : prev
-                                );
-                              } catch (err) {
-                                console.error("Failed to toggle user status", err);
-                              } finally {
-                                setTogglingUserStatus(false);
-                              }
-                            }}
+                            onClick={() => setShowToggleUserModal(true)}
                             className={`px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer disabled:opacity-50 shrink-0 ${
                               customer.user_account.is_active
                                 ? "bg-red-50 text-red-700 border border-red-200 hover:bg-red-100"
@@ -1965,6 +1946,51 @@ export default function CustomerDetailPage() {
         message={errorMsg}
         type="error"
         cancelText="Close"
+      />
+
+      <ConfirmationModal
+        isOpen={showToggleUserModal}
+        onClose={() => !togglingUserStatus && setShowToggleUserModal(false)}
+        isLoading={togglingUserStatus}
+        onConfirm={async () => {
+          if (!customer?.ulid) return;
+          try {
+            setTogglingUserStatus(true);
+            const res: any = await endpoints.customers.toggleUserStatus(customer.ulid);
+            setCustomer((prev: any) =>
+              prev
+                ? {
+                    ...prev,
+                    user_account: {
+                      ...prev.user_account,
+                      is_active: Boolean(res?.is_active),
+                    },
+                  }
+                : prev
+            );
+            setShowToggleUserModal(false);
+          } catch (err: any) {
+            setShowToggleUserModal(false);
+            setErrorMsg(err?.message || "Failed to update account status.");
+          } finally {
+            setTogglingUserStatus(false);
+          }
+        }}
+        title={
+          customer?.user_account?.is_active
+            ? "Deactivate Login Account"
+            : "Activate Login Account"
+        }
+        message={
+          customer?.user_account?.is_active
+            ? `Are you sure you want to deactivate @${customer?.user_account?.username}? They will be logged out immediately and unable to sign in until reactivated.`
+            : `Are you sure you want to activate @${customer?.user_account?.username} so they can sign in again?`
+        }
+        type={customer?.user_account?.is_active ? "delete" : "success"}
+        confirmText={
+          customer?.user_account?.is_active ? "Yes, Deactivate" : "Yes, Activate"
+        }
+        cancelText="Cancel"
       />
 
       {/* Delete / Cancel Plan Modal */}
