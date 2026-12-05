@@ -89,10 +89,17 @@ export default function CustomerProfilePage() {
   }, [token]);
 
   useEffect(() => {
+    if (!profile?.ulid) {
+      setAvatarUrl(null);
+      return;
+    }
     try {
-      setAvatarUrl(localStorage.getItem("probae_profile_avatar_v1"));
-    } catch {}
-  }, []);
+      localStorage.removeItem("probae_profile_avatar_v1");
+      setAvatarUrl(localStorage.getItem(`probae_profile_avatar_v1_${profile.ulid}`));
+    } catch {
+      setAvatarUrl(null);
+    }
+  }, [profile?.ulid]);
 
   const handleAvatarSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -113,8 +120,10 @@ export default function CustomerProfilePage() {
         ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
         const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
         try {
-          localStorage.setItem("probae_profile_avatar_v1", dataUrl);
-          window.dispatchEvent(new CustomEvent("probae-avatar-changed"));
+          if (profile?.ulid) {
+            localStorage.setItem(`probae_profile_avatar_v1_${profile.ulid}`, dataUrl);
+            window.dispatchEvent(new CustomEvent("probae-avatar-changed"));
+          }
         } catch {}
         setAvatarUrl(dataUrl);
         triggerHaptic("success");

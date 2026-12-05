@@ -59,8 +59,14 @@ export default function LoginClientPage() {
   }, [step, countdown]);
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value.replace(/\D/g, "").slice(0, 10);
-    setPhone(val);
+    let val = e.target.value.replace(/\D/g, "");
+    if (val.length > 10 && val.startsWith("91")) {
+      val = val.slice(2);
+    }
+    if (val.length > 10 && val.startsWith("0")) {
+      val = val.slice(1);
+    }
+    setPhone(val.slice(0, 10));
     if (error) setError("");
   };
 

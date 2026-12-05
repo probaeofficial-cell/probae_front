@@ -21,7 +21,7 @@ import { useCustomerSession } from "@/lib/useCustomerSession";
 import { useCart } from "@/lib/cartStore";
 import { BowlLoader } from "@/components/admin/BowlLoader";
 
-let cachedAvatarUrl: string | null | undefined = undefined;
+let cachedAvatarUrl: { ulid: string; url: string | null } | undefined = undefined;
 
 interface CustomerAppShellProps {
   children: React.ReactNode;
@@ -42,7 +42,9 @@ export function CustomerAppShell({
   const [menuOpen, setMenuOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(() =>
-    cachedAvatarUrl !== undefined ? cachedAvatarUrl : null
+    cachedAvatarUrl && profile?.ulid && cachedAvatarUrl.ulid === profile.ulid
+      ? cachedAvatarUrl.url
+      : null
   );
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -51,20 +53,25 @@ export function CustomerAppShell({
   }, [pathname]);
 
   useEffect(() => {
+    const ulid = profile?.ulid;
     const syncAvatar = () => {
+      if (!ulid) {
+        setAvatarUrl(null);
+        return;
+      }
       try {
-        const val = localStorage.getItem("probae_profile_avatar_v1");
-        cachedAvatarUrl = val;
+        const val = localStorage.getItem(`probae_profile_avatar_v1_${ulid}`);
+        cachedAvatarUrl = { ulid, url: val };
         setAvatarUrl(val);
       } catch {
-        cachedAvatarUrl = null;
+        cachedAvatarUrl = { ulid, url: null };
         setAvatarUrl(null);
       }
     };
     syncAvatar();
     window.addEventListener("probae-avatar-changed", syncAvatar);
     return () => window.removeEventListener("probae-avatar-changed", syncAvatar);
-  }, []);
+  }, [profile?.ulid]);
 
   useEffect(() => {
     if (!isLoading && !isLoggedIn) {
