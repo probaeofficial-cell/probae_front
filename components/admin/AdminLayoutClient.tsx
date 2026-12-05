@@ -24,13 +24,19 @@ export function AdminLayoutClient({ children }: { children: React.ReactNode }) {
     if (isLoginPage) {
       if (user) {
         if (user.role?.toLowerCase() === "delivery") {
-          router.push("/delivery");
+          router.replace("/delivery");
         } else {
-          router.push("/admin");
+          router.replace("/admin");
         }
       }
     } else if (!user) {
-      router.push("/admin/login");
+      router.replace("/admin/login");
+      const fallbackTimer = setTimeout(() => {
+        if (typeof window !== "undefined" && !window.location.pathname.startsWith("/admin/login")) {
+          window.location.replace("/admin/login");
+        }
+      }, 2500);
+      return () => clearTimeout(fallbackTimer);
     } else if (user.role?.toLowerCase() === "delivery") {
       router.push("/delivery");
     } else if (user.role?.toUpperCase() === "STAFF" && pathname === "/admin/dashboard" && permissionsLoaded) {

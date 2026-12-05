@@ -79,14 +79,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const data = await endpoints.users.getMe();
       setUser(data);
       queryClient.setQueryData(queryKeys.auth.currentUser(data.id), data);
-      const effective = await queryClient.fetchQuery({
-        queryKey: queryKeys.auth.permissions(data.id),
-        queryFn: () => endpoints.rbac.getMyEffectivePermissions(),
-        staleTime: 0,
-      });
-      setPermissions(effective.permissions);
-      setIsAdmin(effective.is_admin);
-      setPermissionsLoaded(true);
+      try {
+        const effective = await queryClient.fetchQuery({
+          queryKey: queryKeys.auth.permissions(data.id),
+          queryFn: () => endpoints.rbac.getMyEffectivePermissions(),
+          staleTime: 0,
+        });
+        setPermissions(effective.permissions);
+        setIsAdmin(effective.is_admin);
+      } catch (permErr) {
+        console.error("Failed to fetch effective permissions", permErr);
+        setPermissions([]);
+        setIsAdmin(data.role?.toUpperCase() === "ADMIN");
+      } finally {
+        setPermissionsLoaded(true);
+      }
       return data;
     } catch (err) {
       console.error("Failed to fetch /me", err);

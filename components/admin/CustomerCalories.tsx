@@ -247,44 +247,72 @@ export function CustomerCalories({ customerUlid, onRefresh }: { customerUlid: st
             </table>
           </div>
           
-          {totalPages > 1 && (
-            <div className="px-6 py-4 border-t border-neutral-100 flex items-center justify-between bg-white">
-              <span className="text-sm text-neutral-500 font-medium">
-                Showing {totalItems === 0 ? 0 : startIndex + 1} to {Math.min(startIndex + ITEMS_PER_PAGE, totalItems)} of {totalItems} entries
-              </span>
-              <div className="flex gap-2">
-                <button 
-                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
-                  className="p-2 rounded-xl border border-neutral-200 text-neutral-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-neutral-50 transition-colors"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <div className="flex items-center gap-1">
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
-                    <button
-                      key={page}
-                      onClick={() => setCurrentPage(page)}
-                      className={`w-8 h-8 rounded-lg text-sm font-bold flex items-center justify-center transition-colors ${
-                        currentPage === page 
-                          ? "bg-[#6A0FAD] text-white" 
-                          : "text-neutral-600 hover:bg-neutral-100"
-                      }`}
-                    >
-                      {page}
-                    </button>
-                  ))}
+          {totalPages > 1 && (() => {
+            const pages: (number | "dots-left" | "dots-right")[] = [];
+            if (totalPages <= 7) {
+              for (let i = 1; i <= totalPages; i++) pages.push(i);
+            } else {
+              pages.push(1);
+              if (currentPage > 3) pages.push("dots-left");
+              const start = Math.max(2, currentPage - 1);
+              const end = Math.min(totalPages - 1, currentPage + 1);
+              for (let i = start; i <= end; i++) pages.push(i);
+              if (currentPage < totalPages - 2) pages.push("dots-right");
+              pages.push(totalPages);
+            }
+            return (
+              <div className="px-4 sm:px-6 py-4 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-3 bg-white">
+                <span className="text-xs sm:text-sm text-neutral-500 font-medium whitespace-nowrap">
+                  Showing {totalItems === 0 ? 0 : startIndex + 1} to {Math.min(startIndex + ITEMS_PER_PAGE, totalItems)} of {totalItems} entries
+                </span>
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                    disabled={currentPage === 1}
+                    aria-label="Previous page"
+                    className="p-2 rounded-xl border border-neutral-200 text-neutral-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-neutral-50 transition-colors cursor-pointer shrink-0"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <div className="flex items-center gap-1">
+                    {pages.map((item) =>
+                      typeof item === "string" ? (
+                        <span
+                          key={item}
+                          className="w-7 h-8 flex items-center justify-center text-sm font-bold text-neutral-400 select-none"
+                        >
+                          ...
+                        </span>
+                      ) : (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => setCurrentPage(item)}
+                          className={`w-8 h-8 rounded-lg text-sm font-bold flex items-center justify-center transition-colors cursor-pointer ${
+                            currentPage === item
+                              ? "bg-[#6A0FAD] text-white shadow-xs"
+                              : "text-neutral-600 hover:bg-neutral-100"
+                          }`}
+                        >
+                          {item}
+                        </button>
+                      )
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                    disabled={currentPage === totalPages}
+                    aria-label="Next page"
+                    className="p-2 rounded-xl border border-neutral-200 text-neutral-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-neutral-50 transition-colors cursor-pointer shrink-0"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
                 </div>
-                <button 
-                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                  disabled={currentPage === totalPages}
-                  className="p-2 rounded-xl border border-neutral-200 text-neutral-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-neutral-50 transition-colors"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
       </div>
     </>

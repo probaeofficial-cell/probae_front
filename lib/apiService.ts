@@ -204,16 +204,20 @@ async function fetchClient<T>(endpoint: string, options: FetchOptions = {}): Pro
   }
 
   // Ensure credentials are included to send and receive HttpOnly cookies (e.g. refresh_token)
+  const controller = !options.signal ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 15000) : null;
   const config: RequestInit = {
     cache: "no-store",
     ...options,
     headers,
     body,
     credentials: "include",
+    signal: options.signal || controller?.signal,
   };
 
   try {
     let response = await fetch(url, config);
+    if (timeoutId) clearTimeout(timeoutId);
 
     // ─── Interceptor: Handle 401 Unauthorized ────────────────────────────────
     const isAuthEndpoint = endpoint.startsWith("/auth/login") || endpoint.startsWith("/auth/refresh");
