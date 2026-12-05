@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { CustomerAppShell } from "@/components/app/CustomerAppShell";
 import { useCustomerSession } from "@/lib/useCustomerSession";
@@ -71,7 +72,9 @@ interface PlanRequestItem {
 }
 
 export default function CustomerPlansPage() {
+  const router = useRouter();
   const { token, isLoading: sessionLoading } = useCustomerSession();
+  const [savedDraftPlanUlid, setSavedDraftPlanUlid] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [overview, setOverview] = useState<any>(null);
@@ -192,6 +195,12 @@ export default function CustomerPlansPage() {
         setSlotsInitialized(true);
       }
       void loadOrdersCalories(1);
+      customerEndpoints
+        .getCustomerPlanDraft(token)
+        .then((dRes: any) => {
+          setSavedDraftPlanUlid(dRes?.draft?.plan_ulid || null);
+        })
+        .catch(() => {});
     } catch (err: any) {
       setError(err?.message || "Could not load your plans overview.");
     } finally {
@@ -691,13 +700,23 @@ export default function CustomerPlansPage() {
                           </p>
                         )}
                       </div>
-                      <Link
-                        href="/onboarding"
-                        className="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-50 text-[#6C0EAD] text-xs font-bold hover:bg-purple-100"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>Customize Bowls</span>
-                      </Link>
+                      <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                        {savedDraftPlanUlid && (
+                          <Link
+                            href={`/app/plans/checkout?plan=${encodeURIComponent(savedDraftPlanUlid)}`}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#41A64E] text-white text-xs font-bold hover:bg-[#389443]"
+                          >
+                            <span>Resume Saved Draft →</span>
+                          </Link>
+                        )}
+                        <Link
+                          href="/onboarding"
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-50 text-[#6C0EAD] text-xs font-bold hover:bg-purple-100"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Customize Bowls</span>
+                        </Link>
+                      </div>
                     </div>
 
                     {/* Your Onboarding Meal Slots (locked to onboarding selection) */}
@@ -902,15 +921,11 @@ export default function CustomerPlansPage() {
                                       </div>
                                       <button
                                         type="button"
-                                        disabled={submitting}
-                                        onClick={() =>
-                                          handleSubmitRequest(
-                                            "ACTIVATE",
-                                            plan.ulid,
-                                            `Interested in activating ${plan.name} (${plan.days} days) tailored to ${onboardingSummary?.daily_target || ""} kcal/day.`
-                                          )
-                                        }
-                                        className="rounded-xl bg-[#FFD700] px-4 py-2.5 font-extrabold text-xs text-neutral-900 transition hover:bg-yellow-300 cursor-pointer disabled:opacity-50 shrink-0"
+                                        onClick={() => {
+                                          triggerHaptic("selection");
+                                          router.push(`/app/plans/checkout?plan=${encodeURIComponent(plan.ulid)}`);
+                                        }}
+                                        className="rounded-xl bg-[#FFD700] px-4 py-2.5 font-extrabold text-xs text-neutral-900 transition hover:bg-yellow-300 cursor-pointer shrink-0"
                                       >
                                         Choose {plan.name}
                                       </button>

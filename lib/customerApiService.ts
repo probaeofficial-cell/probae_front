@@ -546,6 +546,71 @@ export const customerEndpoints = {
   },
 
   /**
+   * Customer Plan Checkout Draft (Redis-persisted)
+   */
+  getCustomerPlanDraft: async (token: string): Promise<any> => {
+    return await customerApi.get<any>("/customers/me/plan-draft", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  saveCustomerPlanDraft: async (
+    payload: {
+      plan_ulid: string;
+      plan_start_date?: string;
+      include_delivery?: boolean;
+      saved_location_id?: string;
+      coupon_code?: string;
+      custom_schedule?: any[];
+    },
+    token: string
+  ): Promise<any> => {
+    return await customerApi.put<any>("/customers/me/plan-draft", payload, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  deleteCustomerPlanDraft: async (token: string): Promise<any> => {
+    return await customerApi.del<any>("/customers/me/plan-draft", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  previewCustomerPlanCheckout: async (
+    payload: {
+      plan_ulid: string;
+      include_delivery?: boolean;
+      saved_location_id?: string;
+      coupon_code?: string;
+      custom_schedule?: any[];
+    },
+    token: string
+  ): Promise<any> => {
+    return await customerApi.post<any>("/customers/me/plan-checkout-preview", payload, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  confirmCustomerPlanCheckout: async (
+    payload: {
+      plan_ulid: string;
+      plan_start_date?: string;
+      include_delivery?: boolean;
+      saved_location_id?: string;
+      coupon_code?: string;
+      custom_schedule?: any[];
+      payment_method: string;
+      payment_confirmed: boolean;
+      payment_reference?: string;
+    },
+    token: string
+  ): Promise<any> => {
+    return await customerApi.post<any>("/customers/me/plan-checkout", payload, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  /**
    * Submit a secure plan request (CLOSURE | EXTEND | UPGRADE | MESSAGE | ACTIVATE)
    */
   submitCustomerPlanRequest: async (
