@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Sparkles, ShieldCheck, Flame, Utensils, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Sparkles, ShieldCheck, Flame, Utensils, CheckCircle2, Phone, Mail, KeyRound, Eye, EyeOff } from "lucide-react";
 import { customerEndpoints } from "@/lib/customerApiService";
 import { getEnquiryForPatch, PatchedEnquiryData } from "@/lib/patchHelper";
 import { triggerHaptic } from "@/lib/haptics";
@@ -18,7 +18,13 @@ export default function LoginClientPage() {
   const paramRedirect = searchParams.get("redirect") || "";
   const isPatchFlow = searchParams.get("patch") === "true";
 
+  const [authMode, setAuthMode] = useState<"phone" | "email" | "password">("phone");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [emailName, setEmailName] = useState("");
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [step, setStep] = useState<"phone" | "otp">("phone");
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [activeOtpIndex, setActiveOtpIndex] = useState(0);
@@ -60,6 +66,41 @@ export default function LoginClientPage() {
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authMode === "email") {
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        triggerHaptic("error");
+        setError("Please enter a valid email address");
+        return;
+      }
+      triggerHaptic("impact");
+      setIsSubmitting(true);
+      setError("");
+
+      try {
+        const res = await customerEndpoints.sendCustomerEmailOtp(cleanEmail);
+        setIsSubmitting(false);
+        setStep("otp");
+        setCountdown(60);
+        triggerHaptic("selection");
+
+        if (res && res.dev_otp && String(res.dev_otp).length === 6) {
+          setOtp(String(res.dev_otp).split(""));
+        } else {
+          setOtp(["", "", "", "", "", ""]);
+        }
+
+        setTimeout(() => {
+          otpInputsRef.current[0]?.focus();
+        }, 100);
+      } catch (err: any) {
+        setIsSubmitting(false);
+        triggerHaptic("error");
+        setError(err?.message || "Failed to send verification email. Please try again.");
+      }
+      return;
+    }
+
     const cleanPhone = phone.replace(/\D/g, "").slice(-10);
     if (cleanPhone.length < 10) {
       triggerHaptic("error");
@@ -81,6 +122,8 @@ export default function LoginClientPage() {
       if (res && res.dev_otp && String(res.dev_otp).length === 6) {
         const digits = String(res.dev_otp).split("");
         setOtp(digits);
+      } else {
+        setOtp(["", "", "", "", "", ""]);
       }
 
       setTimeout(() => {
@@ -147,6 +190,64 @@ export default function LoginClientPage() {
     }
   };
 
+  const completeCustomerLogin = async (res: any, phoneFallback?: string) => {
+    if (res && res.access_token) {
+      localStorage.setItem("customer_token", res.access_token);
+      if (res.refresh_token) {
+        localStorage.setItem("customer_refresh_token", res.refresh_token);
+      }
+      const resolvedPhone = res.phone || phoneFallback || "";
+      if (resolvedPhone) {
+        localStorage.setItem("customer_phone", resolvedPhone);
+      } else {
+        localStorage.removeItem("customer_phone");
+      }
+      window.dispatchEvent(new CustomEvent("customer-auth-changed"));
+    }
+    sessionStorage.setItem("probae_dismiss_enquiry_prompt", "true");
+
+    let nextRoute = paramRedirect === "/order" ? "/app/cart" : paramRedirect || "/app";
+    if (!paramRedirect && res?.access_token) {
+      if (isPatchFlow) {
+        try {
+          const profileRes = await customerEndpoints.getCustomerOnboardingProfile(res.access_token);
+          nextRoute = profileRes?.onboarding_completed
+            ? "/onboarding?verified=true"
+            : "/profile-setup?from=plan";
+        } catch {
+          nextRoute = "/profile-setup?from=plan";
+        }
+      } else {
+        nextRoute = "/app";
+      }
+    }
+
+    setIsSubmitting(false);
+    triggerHaptic("success");
+    router.push(nextRoute);
+  };
+
+  const handlePasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanId = identifier.trim();
+    if (!cleanId || !password) {
+      triggerHaptic("error");
+      setError("Please enter your username/email and password");
+      return;
+    }
+    triggerHaptic("impact");
+    setIsSubmitting(true);
+    setError("");
+    try {
+      const res = await customerEndpoints.loginCustomerWithPassword(cleanId, password);
+      await completeCustomerLogin(res);
+    } catch (err: any) {
+      setIsSubmitting(false);
+      triggerHaptic("error");
+      setError(err?.message || "Incorrect username, email, or password.");
+    }
+  };
+
   const handleVerifyOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const code = otp.join("");
@@ -156,47 +257,28 @@ export default function LoginClientPage() {
       return;
     }
 
-    const cleanPhone = phone.replace(/\D/g, "").slice(-10);
     triggerHaptic("impact");
     setIsSubmitting(true);
     setError("");
 
     try {
-      const res = await customerEndpoints.verifyCustomerOtp(
-        cleanPhone,
-        code,
-        paramName || patchData?.name
-      );
-
-      if (res && res.access_token) {
-        localStorage.setItem("customer_token", res.access_token);
-        if (res.refresh_token) {
-          localStorage.setItem("customer_refresh_token", res.refresh_token);
-        }
-        localStorage.setItem("customer_phone", cleanPhone);
-        window.dispatchEvent(new CustomEvent("customer-auth-changed"));
+      if (authMode === "email") {
+        const cleanEmail = email.trim().toLowerCase();
+        const res = await customerEndpoints.verifyCustomerEmailOtp(
+          cleanEmail,
+          code,
+          emailName.trim() || paramName || patchData?.name
+        );
+        await completeCustomerLogin(res);
+      } else {
+        const cleanPhone = phone.replace(/\D/g, "").slice(-10);
+        const res = await customerEndpoints.verifyCustomerOtp(
+          cleanPhone,
+          code,
+          paramName || patchData?.name
+        );
+        await completeCustomerLogin(res, cleanPhone);
       }
-      sessionStorage.setItem("probae_dismiss_enquiry_prompt", "true");
-
-      let nextRoute = paramRedirect === "/order" ? "/app/cart" : paramRedirect || "/app";
-      if (!paramRedirect && res?.access_token) {
-        if (isPatchFlow) {
-          try {
-            const profileRes = await customerEndpoints.getCustomerOnboardingProfile(res.access_token);
-            nextRoute = profileRes?.onboarding_completed
-              ? "/onboarding?verified=true"
-              : "/profile-setup?from=plan";
-          } catch {
-            nextRoute = "/profile-setup?from=plan";
-          }
-        } else {
-          nextRoute = "/app";
-        }
-      }
-
-      setIsSubmitting(false);
-      triggerHaptic("success");
-      router.push(nextRoute);
     } catch (err: any) {
       setIsSubmitting(false);
       triggerHaptic("error");
@@ -342,20 +424,54 @@ export default function LoginClientPage() {
               /* =================================================== */
               /* STEP 1: PHONE NUMBER INPUT (Client Mockup 1 & 2)    */
               /* =================================================== */
-              <form onSubmit={handleSendOtp} className="flex-1 flex flex-col justify-between">
+              <form onSubmit={authMode === "password" ? handlePasswordLogin : handleSendOtp} className="flex-1 flex flex-col justify-between">
                 
                 <div className="pt-2 sm:pt-4">
                   
+                  {/* Auth Format Switcher: Phone OTP / Email OTP / Username + Password */}
+                  <div className="mb-5 grid grid-cols-3 gap-1.5 rounded-2xl bg-neutral-100 p-1 border border-neutral-200/80">
+                    {[
+                      { id: "phone" as const, label: "Phone", Icon: Phone },
+                      { id: "email" as const, label: "Email", Icon: Mail },
+                      { id: "password" as const, label: "Username", Icon: KeyRound },
+                    ].map(({ id, label, Icon }) => {
+                      const active = authMode === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic("selection");
+                            setAuthMode(id);
+                            setError("");
+                          }}
+                          className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition-all cursor-pointer ${
+                            active
+                              ? "bg-white text-[#6C0EAD] shadow-sm border border-neutral-200/80"
+                              : "text-neutral-500 hover:text-neutral-800"
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   {/* Laptop Context Header */}
-                  <div className="hidden lg:block mb-6">
+                  <div className="hidden lg:block mb-5">
                     <span className="text-[11px] font-black tracking-widest text-[#6C0EAD] uppercase block mb-1">
                       Customer Authentication
                     </span>
                     <h2 className="text-2xl font-extrabold text-neutral-900 tracking-tight">
-                      Sign in to your plan
+                      {authMode === "password" ? "Sign in with username" : "Sign in or register"}
                     </h2>
                     <p className="text-xs text-neutral-500 mt-1">
-                      We’ll verify your phone number to restore or link your meal schedule.
+                      {authMode === "phone"
+                        ? "We’ll verify your phone number via OTP to sign in or register."
+                        : authMode === "email"
+                        ? "We’ll send a 6-digit verification code to your email address."
+                        : "Use the username (or email) and password provided by the Probae team."}
                     </p>
                   </div>
 
@@ -372,57 +488,162 @@ export default function LoginClientPage() {
                     </div>
                   )}
 
-                  {/* Floating Labeled Phone Input Box */}
-                  <div className="relative mt-3">
-                    <div className="border-[1.5px] border-[#E6683B] rounded-2xl p-3.5 sm:p-4 flex items-center gap-2.5 bg-white focus-within:ring-4 focus-within:ring-orange-500/10 transition-all shadow-sm">
-                      
-                      {/* Floating Label */}
-                      <span className="text-[11px] font-bold text-[#E6683B] absolute -top-2.5 left-4 bg-white px-1.5 leading-none">
-                        Enter your number
-                      </span>
-                      
-                      {/* Indian Flag & Country Code */}
-                      <div className="flex items-center gap-1.5 text-neutral-900 font-bold text-base shrink-0 pr-2.5 border-r border-neutral-300">
-                        <span className="text-lg">🇮🇳</span>
-                        <span>+91</span>
+                  {authMode === "phone" ? (
+                    <div className="relative mt-3">
+                      <div className="border-[1.5px] border-[#E6683B] rounded-2xl p-3.5 sm:p-4 flex items-center gap-2.5 bg-white focus-within:ring-4 focus-within:ring-orange-500/10 transition-all shadow-sm">
+                        <span className="text-[11px] font-bold text-[#E6683B] absolute -top-2.5 left-4 bg-white px-1.5 leading-none">
+                          Enter your number
+                        </span>
+                        <div className="flex items-center gap-1.5 text-neutral-900 font-bold text-base shrink-0 pr-2.5 border-r border-neutral-300">
+                          <span className="text-lg">🇮🇳</span>
+                          <span>+91</span>
+                        </div>
+                        <input
+                          type="tel"
+                          inputMode="numeric"
+                          autoFocus
+                          required
+                          placeholder=""
+                          value={phone}
+                          onChange={handlePhoneChange}
+                          className="w-full text-lg font-bold text-neutral-900 outline-none bg-transparent tracking-wide placeholder:font-normal placeholder:text-neutral-300"
+                        />
                       </div>
-
-                      {/* Clean Phone Input */}
-                      <input
-                        type="tel"
-                        inputMode="numeric"
-                        autoFocus
-                        required
-                        placeholder=""
-                        value={phone}
-                        onChange={handlePhoneChange}
-                        className="w-full text-lg font-bold text-neutral-900 outline-none bg-transparent tracking-wide placeholder:font-normal placeholder:text-neutral-300"
-                      />
+                      {error && (
+                        <p className="mt-2 text-xs font-semibold text-red-500 pl-2">{error}</p>
+                      )}
                     </div>
-
-                    {error && (
-                      <p className="mt-2 text-xs font-semibold text-red-500 pl-2">{error}</p>
-                    )}
-                  </div>
+                  ) : authMode === "email" ? (
+                    <div className="space-y-4 mt-3">
+                      <div className="relative">
+                        <div className="border-[1.5px] border-[#6C0EAD] rounded-2xl p-3.5 sm:p-4 flex items-center gap-2.5 bg-white focus-within:ring-4 focus-within:ring-[#6C0EAD]/10 transition-all shadow-sm">
+                          <span className="text-[11px] font-bold text-[#6C0EAD] absolute -top-2.5 left-4 bg-white px-1.5 leading-none">
+                            Email address
+                          </span>
+                          <input
+                            type="email"
+                            autoFocus
+                            required
+                            placeholder="you@example.com"
+                            value={email}
+                            onChange={(e) => {
+                              setEmail(e.target.value);
+                              if (error) setError("");
+                            }}
+                            className="w-full text-base font-semibold text-neutral-900 outline-none bg-transparent placeholder:font-normal placeholder:text-neutral-300"
+                          />
+                        </div>
+                      </div>
+                      <div className="relative">
+                        <div className="border border-neutral-200 rounded-2xl p-3.5 flex items-center gap-2.5 bg-white focus-within:border-[#6C0EAD] transition-all">
+                          <span className="text-[11px] font-bold text-neutral-500 absolute -top-2.5 left-4 bg-white px-1.5 leading-none">
+                            Full name (optional for new account)
+                          </span>
+                          <input
+                            type="text"
+                            placeholder="Your name"
+                            value={emailName}
+                            onChange={(e) => setEmailName(e.target.value)}
+                            className="w-full text-sm font-medium text-neutral-900 outline-none bg-transparent placeholder:text-neutral-300"
+                          />
+                        </div>
+                      </div>
+                      {error && (
+                        <p className="text-xs font-semibold text-red-500 pl-2">{error}</p>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-4 mt-3">
+                      <div className="relative">
+                        <div className="border-[1.5px] border-[#6C0EAD] rounded-2xl p-3.5 sm:p-4 flex items-center gap-2.5 bg-white focus-within:ring-4 focus-within:ring-[#6C0EAD]/10 transition-all shadow-sm">
+                          <span className="text-[11px] font-bold text-[#6C0EAD] absolute -top-2.5 left-4 bg-white px-1.5 leading-none">
+                            Username or Email
+                          </span>
+                          <input
+                            type="text"
+                            autoFocus
+                            required
+                            placeholder="e.g. john_doe or you@example.com"
+                            value={identifier}
+                            onChange={(e) => {
+                              setIdentifier(e.target.value);
+                              if (error) setError("");
+                            }}
+                            className="w-full text-base font-semibold text-neutral-900 outline-none bg-transparent placeholder:font-normal placeholder:text-neutral-300"
+                          />
+                        </div>
+                      </div>
+                      <div className="relative">
+                        <div className="border border-neutral-200 rounded-2xl p-3.5 sm:p-4 flex items-center gap-2.5 bg-white focus-within:border-[#6C0EAD] focus-within:ring-4 focus-within:ring-[#6C0EAD]/10 transition-all shadow-sm">
+                          <span className="text-[11px] font-bold text-neutral-600 absolute -top-2.5 left-4 bg-white px-1.5 leading-none">
+                            Password
+                          </span>
+                          <input
+                            type={showPassword ? "text" : "password"}
+                            required
+                            placeholder="Enter your password"
+                            value={password}
+                            onChange={(e) => {
+                              setPassword(e.target.value);
+                              if (error) setError("");
+                            }}
+                            className="w-full text-base font-semibold text-neutral-900 outline-none bg-transparent placeholder:font-normal placeholder:text-neutral-300"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            className="text-neutral-400 hover:text-neutral-700 cursor-pointer shrink-0"
+                            aria-label={showPassword ? "Hide password" : "Show password"}
+                          >
+                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
+                      {error && (
+                        <p className="text-xs font-semibold text-red-500 pl-2">{error}</p>
+                      )}
+                    </div>
+                  )}
 
                 </div>
 
-                {/* Green Continue Button */}
+                {/* Green Continue / Sign In Button */}
                 <div className="pt-8 pb-4">
-                  <button
-                    type="submit"
-                    disabled={isSubmitting || phone.length < 10}
-                    className="w-full py-4 rounded-2xl bg-[#41A64E] hover:bg-[#389443] active:scale-98 text-white font-bold text-base sm:text-lg shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                        <span>Sending code…</span>
-                      </>
-                    ) : (
-                      "Continue"
-                    )}
-                  </button>
+                  {authMode === "password" ? (
+                    <button
+                      type="button"
+                      onClick={handlePasswordLogin}
+                      disabled={isSubmitting || !identifier.trim() || !password}
+                      className="w-full py-4 rounded-2xl bg-[#41A64E] hover:bg-[#389443] active:scale-98 text-white font-bold text-base sm:text-lg shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      {isSubmitting ? (
+                        <>
+                          <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          <span>Signing in…</span>
+                        </>
+                      ) : (
+                        "Sign In"
+                      )}
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={
+                        isSubmitting ||
+                        (authMode === "phone" ? phone.length < 10 : !email.trim())
+                      }
+                      className="w-full py-4 rounded-2xl bg-[#41A64E] hover:bg-[#389443] active:scale-98 text-white font-bold text-base sm:text-lg shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      {isSubmitting ? (
+                        <>
+                          <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          <span>Sending code…</span>
+                        </>
+                      ) : (
+                        "Continue"
+                      )}
+                    </button>
+                  )}
                 </div>
 
               </form>
@@ -434,7 +655,7 @@ export default function LoginClientPage() {
                 
                 <div className="pt-4 sm:pt-6">
                   
-                  {/* Back to Phone option */}
+                  {/* Back to Input option */}
                   <button
                     type="button"
                     onClick={() => {
@@ -444,7 +665,11 @@ export default function LoginClientPage() {
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-neutral-400 hover:text-neutral-800 mb-6 transition cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Change number (+91 {phone})</span>
+                    <span>
+                      {authMode === "email"
+                        ? `Change email (${email})`
+                        : `Change number (+91 ${phone})`}
+                    </span>
                   </button>
 
                   {/* Heading */}
@@ -496,8 +721,10 @@ export default function LoginClientPage() {
                           setCountdown(60);
                           setError("");
                           try {
-                            const cleanPhone = phone.replace(/\D/g, "").slice(-10);
-                            const res = await customerEndpoints.sendCustomerOtp(cleanPhone);
+                            const res =
+                              authMode === "email"
+                                ? await customerEndpoints.sendCustomerEmailOtp(email.trim().toLowerCase())
+                                : await customerEndpoints.sendCustomerOtp(phone.replace(/\D/g, "").slice(-10));
                             if (res && res.dev_otp && String(res.dev_otp).length === 6) {
                               setOtp(String(res.dev_otp).split(""));
                             }

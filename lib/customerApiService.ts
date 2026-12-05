@@ -379,11 +379,33 @@ export const customerEndpoints = {
   },
 
   /**
+   * Send Customer Email OTP (Saved in Redis with 5-minute TTL)
+   */
+  sendCustomerEmailOtp: async (email: string): Promise<any> => {
+    return await customerApi.post<any>("/auth/customer/send-email-otp", { email });
+  },
+
+  /**
+   * Verify Customer Email OTP (Verified against Redis)
+   */
+  verifyCustomerEmailOtp: async (email: string, otp: string, name?: string): Promise<any> => {
+    return await customerApi.post<any>("/auth/customer/verify-email-otp", { email, otp, name });
+  },
+
+  /**
+   * Customer Sign In with Username / Email / Phone + Password
+   */
+  loginCustomerWithPassword: async (identifier: string, password: string): Promise<any> => {
+    return await customerApi.post<any>("/auth/customer/login-password", { identifier, password });
+  },
+
+  /**
    * Save Authenticated Customer Onboarding Profile to PostgreSQL & clear temporary Redis drafts
    */
   saveCustomerOnboardingProfile: async (
     payload: {
       name: string;
+      email?: string;
       sex: string;
       age: number;
       height: number;
@@ -399,6 +421,18 @@ export const customerEndpoints = {
     token: string
   ): Promise<any> => {
     return await customerApi.put<any>("/customers/me/onboarding-profile", payload, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  /**
+   * Lightweight profile update (name & email) for casual users without altering onboarding status
+   */
+  updateCustomerBasicProfile: async (
+    payload: { name: string; email?: string },
+    token: string
+  ): Promise<any> => {
+    return await customerApi.patch<any>("/customers/me/basic-profile", payload, {
       headers: { Authorization: `Bearer ${token}` },
     });
   },

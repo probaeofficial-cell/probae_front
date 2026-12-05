@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { CustomerAppShell } from "@/components/app/CustomerAppShell";
 import { AddressBookModal, SavedLocationItem } from "@/components/app/AddressBookModal";
+import { CalorieSplitBar, MealSlider } from "@/components/onboarding";
 import { BowlLoader } from "@/components/admin/BowlLoader";
 import { DEFAULT_BOWL_IMAGE } from "@/components/app/RevolverBowlCarousel";
 import { useCustomerSession } from "@/lib/useCustomerSession";
@@ -133,8 +134,31 @@ export default function CustomerProfilePage() {
   const [weightUnit, setWeightUnit] = useState<"kg" | "lb">("kg");
   const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
+  const [goal, setGoal] = useState("Fat Loss");
+  const [activityLevel, setActivityLevel] = useState("Moderately Active");
+  const [mealSlots, setMealSlots] = useState<string[]>(["breakfast", "lunch", "dinner"]);
+  const [calorieSplit, setCalorieSplit] = useState<Record<string, number>>({
+    breakfast: 30,
+    lunch: 40,
+    dinner: 30,
+  });
+  const [customTargetKcal, setCustomTargetKcal] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState("");
+
+  const isDummyEmail = (val?: string | null) => {
+    if (!val) return true;
+    const lower = val.toLowerCase().trim();
+    return (
+      !lower ||
+      lower.endsWith("@probae.in") ||
+      lower.endsWith("@customer.probae.in") ||
+      lower.endsWith("@probae.local") ||
+      lower.startsWith("customer_")
+    );
+  };
+
+  const hasActivePlan = String(profile?.subscription_status || "").toUpperCase() === "ACTIVE";
 
   const syncFromProfile = () => {
     const rawName = profile?.name || "";
@@ -143,8 +167,28 @@ export default function CustomerProfilePage() {
     setGender(String(profile?.sex || "male").toLowerCase());
     setHeightCm(Number(profile?.height || 170));
     setWeightKg(Number(profile?.weight || 75));
-    setEmail(profile?.email || "");
+    setEmail(isDummyEmail(profile?.email) ? "" : profile?.email || "");
     setAddress(profile?.address || "");
+    const pCp = profile?.calorie_profile || {};
+    setGoal(profile?.goal || "Fat Loss");
+    setActivityLevel(profile?.activity_level || "Moderately Active");
+    const resolvedSlots =
+      Array.isArray(pCp.mealSlots) && pCp.mealSlots.length > 0
+        ? pCp.mealSlots
+        : ["breakfast", "lunch", "dinner"];
+    setMealSlots(resolvedSlots);
+    if (pCp.calorieSplit && typeof pCp.calorieSplit === "object") {
+      setCalorieSplit(pCp.calorieSplit);
+    } else {
+      const even = Math.floor(100 / resolvedSlots.length);
+      const nextSplit: Record<string, number> = {};
+      resolvedSlots.forEach((s: string, i: number) => {
+        nextSplit[s] = i === 0 ? 100 - even * (resolvedSlots.length - 1) : even;
+      });
+      setCalorieSplit(nextSplit);
+    }
+    const tgt = Number(pCp.probaeTarget || pCp.total || 0);
+    setCustomTargetKcal(tgt > 0 ? String(Math.round(tgt)) : "");
   };
 
   useEffect(() => {
@@ -158,6 +202,7 @@ export default function CustomerProfilePage() {
   const cp = profile?.calorie_profile || {};
   const dailyTotal = Number(cp.total || 0);
   const probaeTarget = Number(cp.probaeTarget || dailyTotal || 0);
+  const maxAllowedCalories = Math.max(400, Math.round(dailyTotal || probaeTarget || 2000));
 
   const handleConfirmChanges = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,21 +212,59 @@ export default function CustomerProfilePage() {
     triggerHaptic("impact");
 
     try {
+      if (!onboardingCompleted) {
+        await customerEndpoints.updateCustomerBasicProfile(
+          {
+            name: fullName.trim() || displayName,
+            email: email.trim() || undefined,
+          },
+          token
+        );
+        await refresh();
+        triggerHaptic("success");
+        setMode("view");
+        return;
+      }
+
+      const parsedTarget = Number(customTargetKcal);
+      if (
+        !hasActivePlan &&
+        customTargetKcal.trim() !== "" &&
+        (Number.isNaN(parsedTarget) || parsedTarget < 400 || parsedTarget > maxAllowedCalories)
+      ) {
+        setSaveFeedback(
+          `Calorie target must be between 400 and ${maxAllowedCalories} kcal based on your profile.`
+        );
+        setSaving(false);
+        return;
+      }
+
       await customerEndpoints.saveCustomerOnboardingProfile(
         {
           name: fullName.trim() || displayName,
+          email: email.trim() || undefined,
           sex: gender || "male",
           age: Math.max(12, Math.min(110, Number(age) || 25)),
           height: Math.max(80, Math.min(260, Number(heightCm) || 170)),
           weight: Math.max(25, Math.min(300, Number(weightKg) || 75)),
-          activity_level: profile?.activity_level || "Moderately Active",
-          goal: profile?.goal || "Fat Loss",
-          meal_frequency: Number(cp.mealFrequency || 3),
-          meal_slots: Array.isArray(cp.mealSlots)
-            ? cp.mealSlots
-            : ["breakfast", "lunch", "dinner"],
-          calorie_split: cp.calorieSplit || undefined,
-          probae_target: probaeTarget || undefined,
+          activity_level: hasActivePlan
+            ? profile?.activity_level || "Moderately Active"
+            : activityLevel,
+          goal: hasActivePlan ? profile?.goal || "Fat Loss" : goal,
+          meal_frequency: hasActivePlan
+            ? Number(cp.mealFrequency || 3)
+            : Math.max(1, mealSlots.length),
+          meal_slots: hasActivePlan
+            ? Array.isArray(cp.mealSlots)
+              ? cp.mealSlots
+              : ["breakfast", "lunch", "dinner"]
+            : mealSlots,
+          calorie_split: hasActivePlan ? cp.calorieSplit || undefined : calorieSplit,
+          probae_target: hasActivePlan
+            ? probaeTarget || undefined
+            : parsedTarget >= 400 && parsedTarget <= maxAllowedCalories
+            ? Math.round(parsedTarget)
+            : undefined,
         },
         token
       );
@@ -774,7 +857,9 @@ export default function CustomerProfilePage() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
+                  {onboardingCompleted && (
+                    <>
+                      <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[10px] font-bold text-[#6C0EAD] mb-1">
                         Age
@@ -883,6 +968,8 @@ export default function CustomerProfilePage() {
                       </div>
                     </div>
                   </div>
+                  </>
+                  )}
 
                   <div>
                     <label className="block text-[10px] font-bold text-[#6C0EAD] mb-1">
@@ -892,10 +979,173 @@ export default function CustomerProfilePage() {
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
+                      placeholder="Enter your real email (e.g. you@example.com)"
                       className="w-full bg-white rounded-xl border border-neutral-300 px-3.5 py-2.5 text-xs font-semibold text-neutral-900 focus:outline-none focus:border-[#6C0EAD]"
                     />
                   </div>
+
+                  {/* Calorie & Meal Preferences (Onboarded users only; locked if active plan) */}
+                  {onboardingCompleted && (
+                    <>
+                      <div className="pt-2 border-t border-purple-100 space-y-3">
+                        <p className="text-[11px] font-extrabold text-[#6C0EAD] uppercase tracking-wider">
+                          Calorie &amp; Meal Preferences
+                        </p>
+
+                        {hasActivePlan ? (
+                          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-1">
+                            <p className="font-extrabold">Active Meal Plan in Progress</p>
+                            <p className="text-[11px] leading-relaxed">
+                              You currently have an active plan. You can update your calorie &amp; meal preferences after this plan ends, or connect with our team to end your current plan and set up a new one.
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="space-y-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              <div>
+                                <label className="block text-[10px] font-bold text-[#6C0EAD] mb-1">
+                                  Goal
+                                </label>
+                                <select
+                                  value={goal}
+                                  onChange={(e) => setGoal(e.target.value)}
+                                  className="w-full bg-white rounded-xl border border-neutral-300 px-3 py-2 text-xs font-semibold text-neutral-900 focus:outline-none focus:border-[#6C0EAD]"
+                                >
+                                  <option value="Fat Loss">Fat Loss</option>
+                                  <option value="Maintenance">Maintenance</option>
+                                  <option value="Muscle Gain">Muscle Gain</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-[#6C0EAD] mb-1">
+                                  Activity Level
+                                </label>
+                                <select
+                                  value={activityLevel}
+                                  onChange={(e) => setActivityLevel(e.target.value)}
+                                  className="w-full bg-white rounded-xl border border-neutral-300 px-3 py-2 text-xs font-semibold text-neutral-900 focus:outline-none focus:border-[#6C0EAD]"
+                                >
+                                  <option value="Sedentary">Sedentary</option>
+                                  <option value="Lightly Active">Lightly Active</option>
+                                  <option value="Moderately Active">Moderately Active</option>
+                                  <option value="Very Active">Very Active</option>
+                                </select>
+                              </div>
+                            </div>
+
+                            {/* Validated Daily Calorie Target Slider + Presets */}
+                            <div className="bg-white rounded-2xl border border-purple-100 p-3.5 space-y-3">
+                              <div className="flex items-center justify-between">
+                                <label className="text-[10px] font-bold text-[#6C0EAD] uppercase tracking-wider">
+                                  Daily Calorie Target
+                                </label>
+                                <span className="text-sm font-black text-[#6C0EAD] tabular-nums">
+                                  {Math.min(
+                                    maxAllowedCalories,
+                                    Math.max(400, Number(customTargetKcal) || probaeTarget || 1700)
+                                  )}{" "}
+                                  kcal
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                min={400}
+                                max={maxAllowedCalories}
+                                step={1}
+                                value={Math.min(
+                                  maxAllowedCalories,
+                                  Math.max(400, Number(customTargetKcal) || probaeTarget || 1700)
+                                )}
+                                onChange={(e) => {
+                                  triggerHaptic("digit");
+                                  setCustomTargetKcal(e.target.value);
+                                }}
+                                className="w-full accent-[#6C0EAD] cursor-pointer"
+                              />
+                              <div className="grid grid-cols-3 gap-2">
+                                {[
+                                  { label: "50%", pct: 0.5 },
+                                  { label: "75%", pct: 0.75 },
+                                  { label: "100% Full", pct: 1 },
+                                ].map((preset) => {
+                                  const baseRef = dailyTotal || probaeTarget || 2000;
+                                  const presetKcal =
+                                    preset.pct === 1
+                                      ? maxAllowedCalories
+                                      : Math.min(
+                                          maxAllowedCalories,
+                                          Math.max(400, Math.round((baseRef * preset.pct) / 50) * 50)
+                                        );
+                                  const curVal = Number(customTargetKcal) || probaeTarget || 1700;
+                                  const isSelected = Math.abs(curVal - presetKcal) <= 25;
+                                  return (
+                                    <button
+                                      key={preset.label}
+                                      type="button"
+                                      onClick={() => {
+                                        triggerHaptic("selection");
+                                        setCustomTargetKcal(String(presetKcal));
+                                      }}
+                                      className={`py-1.5 px-2 rounded-xl text-[10px] font-extrabold border transition cursor-pointer ${
+                                        isSelected
+                                          ? "bg-[#6C0EAD] text-white border-[#6C0EAD] shadow-xs"
+                                          : "bg-gray-50 text-neutral-700 border-gray-200 hover:bg-purple-50"
+                                      }`}
+                                    >
+                                      {preset.label} ({presetKcal})
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <p className="text-[10px] text-neutral-400">
+                                Allowed range: 400 – {maxAllowedCalories} kcal
+                              </p>
+                            </div>
+
+                            {/* Onboarding MealSlider Design */}
+                            <div>
+                              <label className="block text-[10px] font-bold text-[#6C0EAD] mb-2">
+                                Meal Frequency &amp; Slots
+                              </label>
+                              <div className="bg-white rounded-2xl border border-purple-100 p-3">
+                                <MealSlider
+                                  value={mealSlots.length}
+                                  selectedSlots={mealSlots}
+                                  onChange={(_count, slots) => {
+                                    setMealSlots(slots);
+                                    const even = Math.floor(100 / slots.length);
+                                    const splitMap: Record<string, number> = {};
+                                    slots.forEach((s, i) => {
+                                      splitMap[s] = i === 0 ? 100 - even * (slots.length - 1) : even;
+                                    });
+                                    setCalorieSplit(splitMap);
+                                  }}
+                                />
+                              </div>
+                            </div>
+
+                            {/* Calories Per Meal Slot */}
+                            <div>
+                              <label className="block text-[10px] font-bold text-[#6C0EAD] mb-2">
+                                Calories Per Meal Slot
+                              </label>
+                              <div className="bg-white rounded-2xl border border-purple-100 p-3">
+                                <CalorieSplitBar
+                                  slots={mealSlots}
+                                  totalCalories={Math.min(
+                                    maxAllowedCalories,
+                                    Math.max(400, Number(customTargetKcal) || probaeTarget || 1700)
+                                  )}
+                                  split={calorieSplit}
+                                  onChange={setCalorieSplit}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {saveFeedback && (
