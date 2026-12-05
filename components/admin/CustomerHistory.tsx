@@ -1,6 +1,9 @@
 "use client";
 import { useState } from "react";
-import { LegacySubscriptionModal } from "./LegacyModals";
+import { Edit2, Trash2 } from "lucide-react";
+import { EditLegacySubscriptionModal, LegacySubscriptionModal } from "./LegacyModals";
+import { ConfirmationModal } from "@/components/ConfirmationModal";
+import { endpoints } from "@/lib/apiService";
 
 export function CustomerHistory({ 
   customerUlid, 
@@ -14,6 +17,9 @@ export function CustomerHistory({
   onRefresh?: () => void; 
 }) {
   const [showModal, setShowModal] = useState(false);
+  const [editingSub, setEditingSub] = useState<any | null>(null);
+  const [deletingSub, setDeletingSub] = useState<any | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   return (
     <div className="animate-in fade-in zoom-in-95 duration-300 space-y-8">
@@ -24,6 +30,39 @@ export function CustomerHistory({
           onSuccess={() => { setShowModal(false); if(onRefresh) onRefresh(); }}
         />
       )}
+      {editingSub && (
+        <EditLegacySubscriptionModal
+          key={editingSub.ulid}
+          customerUlid={customerUlid}
+          subscription={editingSub}
+          onClose={() => setEditingSub(null)}
+          onSuccess={() => {
+            setEditingSub(null);
+            if (onRefresh) onRefresh();
+          }}
+        />
+      )}
+      <ConfirmationModal
+        isOpen={!!deletingSub}
+        onClose={() => !isDeleting && setDeletingSub(null)}
+        isLoading={isDeleting}
+        onConfirm={async () => {
+          if (!deletingSub) return;
+          try {
+            setIsDeleting(true);
+            await endpoints.customers.deleteLegacySubscription(customerUlid, deletingSub.ulid);
+            setDeletingSub(null);
+            if (onRefresh) onRefresh();
+          } finally {
+            setIsDeleting(false);
+          }
+        }}
+        title="Delete Old Subscription"
+        message={`Are you sure you want to delete "${deletingSub?.plan_name}" from subscription history?`}
+        type="delete"
+        confirmText={isDeleting ? "Deleting..." : "Yes, Delete"}
+        cancelText="Cancel"
+      />
       
       <div>
         <div className="flex justify-between items-center mb-4">
@@ -47,12 +86,13 @@ export function CustomerHistory({
                   <th className="px-6 py-4 text-xs font-bold text-neutral-500 uppercase tracking-wider">End Date</th>
                   <th className="px-6 py-4 text-xs font-bold text-neutral-500 uppercase tracking-wider">Total Bowls</th>
                   <th className="px-6 py-4 text-xs font-bold text-neutral-500 uppercase tracking-wider">Total Paid</th>
+                  <th className="px-6 py-4 text-xs font-bold text-neutral-500 uppercase tracking-wider text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100">
                 {subscriptions.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-8 text-center text-neutral-400 font-medium text-sm">
+                    <td colSpan={7} className="px-6 py-8 text-center text-neutral-400 font-medium text-sm">
                       No subscriptions found for this customer.
                     </td>
                   </tr>
@@ -74,6 +114,30 @@ export function CustomerHistory({
                       <td className="px-6 py-4 text-sm font-medium text-neutral-500">{sub.end_date || "N/A"}</td>
                       <td className="px-6 py-4 text-sm font-bold text-neutral-900">{sub.total_bowls_allocated}</td>
                       <td className="px-6 py-4 text-sm font-bold text-neutral-900">₹{Number(sub.total_price_paid).toFixed(2)}</td>
+                      <td className="px-6 py-4 text-right">
+                        {sub.status !== "ACTIVE" ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingSub(sub)}
+                              className="p-2 rounded-lg text-neutral-600 hover:text-[#6A0FAD] hover:bg-purple-50 transition-colors cursor-pointer"
+                              title="Edit old subscription"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeletingSub(sub)}
+                              className="p-2 rounded-lg text-neutral-600 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                              title="Delete old subscription"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-neutral-400">—</span>
+                        )}
+                      </td>
                     </tr>
                   ))
                 )}

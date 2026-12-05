@@ -48,6 +48,10 @@ export const createCustomersApi = (api: ApiClient) => (
     del: async (ulid: string) => await api.del(`/customers/${ulid}`),
     migrateActivePlan: async (ulid: string, data: any) => await api.post(`/customers/${ulid}/migrate-active-plan`, data),
     legacySubscription: async (ulid: string, data: any) => await api.post(`/customers/${ulid}/legacy-subscription`, data),
+    updateLegacySubscription: async (ulid: string, subUlid: string, data: any) =>
+      await api.patch(`/customers/${ulid}/legacy-subscription/${subUlid}`, data),
+    deleteLegacySubscription: async (ulid: string, subUlid: string) =>
+      await api.del(`/customers/${ulid}/legacy-subscription/${subUlid}`),
     cancelPlan: async (ulid: string, data: { remove_transaction: boolean; remove_remaining_bowls: boolean; delete_future_orders: boolean; reason?: string }) => await api.post(`/customers/${ulid}/cancel-plan`, data),
     updateDeliveryStatus: async (ulid: string, data: any) => await api.patch(`/customers/${ulid}/delivery-status`, data),
     legacyOrder: async (ulid: string, data: any) => await api.post(`/orders/customers/${ulid}/legacy-order`, data),

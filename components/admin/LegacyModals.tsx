@@ -130,6 +130,162 @@ export function LegacySubscriptionModal({
   );
 }
 
+export function EditLegacySubscriptionModal({
+  customerUlid,
+  subscription,
+  onClose,
+  onSuccess,
+}: {
+  customerUlid: string;
+  subscription: any;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<any>(
+    subscription?.plan_tier_ulid && subscription?.plan_name
+      ? { ulid: subscription.plan_tier_ulid, name: subscription.plan_name }
+      : null
+  );
+  const [formData, setFormData] = useState({
+    plan_tier_ulid: subscription?.plan_tier_ulid || "",
+    status: subscription?.status || "EXPIRED",
+    start_date: subscription?.start_date_iso || "",
+    end_date: subscription?.end_date_iso || "",
+    total_bowls_allocated: Number(subscription?.total_bowls_allocated || 0),
+    total_price_paid: Number(subscription?.total_price_paid || 0),
+  });
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      await endpoints.customers.updateLegacySubscription(customerUlid, subscription.ulid, {
+        ...formData,
+        plan_tier_ulid: formData.plan_tier_ulid || undefined,
+        start_date: formData.start_date || undefined,
+        end_date: formData.end_date || undefined,
+      });
+      onSuccess();
+    } catch (err: any) {
+      setError(err?.detail || err?.message || "Failed to update old subscription");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+      <div className="bg-white rounded-3xl w-full max-w-xl overflow-hidden flex flex-col">
+        <div className="p-6 border-b border-neutral-100 flex items-center justify-between">
+          <h2 className="text-xl font-bold text-neutral-900">Edit Old Subscription</h2>
+          <button type="button" onClick={onClose} className="p-2 hover:bg-neutral-100 rounded-full transition-colors">
+            <X className="w-5 h-5 text-neutral-500" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 flex-1 overflow-y-auto space-y-4">
+          {error && (
+            <div className="p-3 bg-rose-50 border border-rose-100 rounded-xl text-rose-600 text-sm flex items-center gap-2">
+              <AlertCircle className="w-5 h-5 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+          <div>
+            <label className="block text-sm font-bold text-neutral-700 mb-1">Plan Tier</label>
+            <AsyncPlanTierSelect
+              value={formData.plan_tier_ulid}
+              selectedPlan={selectedPlan}
+              onChange={(val) => {
+                setFormData({ ...formData, plan_tier_ulid: val });
+                if (!val) setSelectedPlan(null);
+              }}
+              onSelectFull={(plan) => setSelectedPlan(plan)}
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-bold text-neutral-700 mb-1">Status</label>
+              <select
+                value={formData.status}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                className="w-full px-4 py-2.5 bg-neutral-50 text-neutral-900 border border-neutral-200 rounded-xl focus:outline-none focus:border-[#6A0FAD]"
+              >
+                <option value="EXPIRED">EXPIRED</option>
+                <option value="CANCELLED">CANCELLED</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-bold text-neutral-700 mb-1">Total Bowls</label>
+              <input
+                type="number"
+                min="0"
+                required
+                className="w-full px-4 py-2 bg-neutral-50 text-neutral-900 border border-neutral-200 rounded-xl focus:outline-none focus:border-[#6A0FAD]"
+                value={formData.total_bowls_allocated}
+                onChange={(e) => setFormData({ ...formData, total_bowls_allocated: parseInt(e.target.value, 10) || 0 })}
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-bold text-neutral-700 mb-1">Start Date</label>
+              <input
+                type="date"
+                required
+                className="w-full px-4 py-2 bg-neutral-50 text-neutral-900 border border-neutral-200 rounded-xl focus:outline-none focus:border-[#6A0FAD]"
+                value={formData.start_date}
+                onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-bold text-neutral-700 mb-1">End Date</label>
+              <input
+                type="date"
+                required
+                className="w-full px-4 py-2 bg-neutral-50 text-neutral-900 border border-neutral-200 rounded-xl focus:outline-none focus:border-[#6A0FAD]"
+                value={formData.end_date}
+                onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-bold text-neutral-700 mb-1">Total Paid (₹)</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              required
+              className="w-full px-4 py-2 bg-neutral-50 text-neutral-900 border border-neutral-200 rounded-xl focus:outline-none focus:border-[#6A0FAD]"
+              value={formData.total_price_paid}
+              onChange={(e) => setFormData({ ...formData, total_price_paid: parseFloat(e.target.value) || 0 })}
+            />
+          </div>
+
+          <div className="pt-4 flex gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 py-3 px-4 bg-neutral-100 text-neutral-700 font-bold rounded-xl hover:bg-neutral-200"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={loading}
+              className="flex-1 py-3 px-4 bg-[#6A0FAD] text-white font-bold rounded-xl hover:bg-[#5b0c96] flex justify-center items-center"
+            >
+              {loading ? <BowlLoader className="w-5 h-5" /> : "Save Changes"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export function LegacyOrderModal({
   customerUlid,
   editData,
