@@ -474,6 +474,63 @@ export const customerEndpoints = {
   },
 
   /**
+   * Fetch authenticated customer's Plans Overview (current plan, calorie aggregates, requests)
+   */
+  getCustomerPlansOverview: async (token: string): Promise<any> => {
+    return await customerApi.get<any>("/customers/me/plans-overview", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  /**
+   * Paginated, server-filtered customized plans catalog
+   */
+  getCustomerPlansCatalog: async (
+    token: string,
+    params: { page?: number; limit?: number; category?: string; meal_slots?: string[] } = {}
+  ): Promise<any> => {
+    const qs = new URLSearchParams({
+      page: String(params.page ?? 1),
+      limit: String(params.limit ?? 6),
+      category: params.category || "ALL",
+      meal_slots: (params.meal_slots || []).join(","),
+    });
+    return await customerApi.get<any>(`/customers/me/plans-catalog?${qs.toString()}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  /**
+   * Paginated per-order calorie breakdown
+   */
+  getCustomerOrdersCalories: async (
+    token: string,
+    page = 1,
+    limit = 6
+  ): Promise<any> => {
+    return await customerApi.get<any>(
+      `/customers/me/orders-calories?page=${page}&limit=${limit}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+  },
+
+  /**
+   * Submit a secure plan request (CLOSURE | EXTEND | UPGRADE | MESSAGE | ACTIVATE)
+   */
+  submitCustomerPlanRequest: async (
+    payload: {
+      request_type: "CLOSURE" | "EXTEND" | "UPGRADE" | "MESSAGE" | "ACTIVATE";
+      target_plan_ulid?: string;
+      message?: string;
+    },
+    token: string
+  ): Promise<any> => {
+    return await customerApi.post<any>("/customers/me/plan-request", payload, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  /**
    * Create an authenticated Direct Order from Cart (Login -> Pay -> Confirm)
    */
   createDirectOrder: async (

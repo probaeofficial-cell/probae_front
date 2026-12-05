@@ -480,6 +480,7 @@ export function BowlShowcaseContent({
                         src={bowl.image_url || DEFAULT_BOWL_IMAGE}
                         alt={bowl.name}
                         fill
+                        sizes="(max-width: 640px) 160px, 220px"
                         className="object-cover scale-110"
                       />
                     </div>

@@ -365,6 +365,7 @@ export default function AppMenuPage() {
                             src={previewImg}
                             alt={cat.name}
                             fill
+                            sizes="(max-width: 640px) 140px, 200px"
                             className="object-cover scale-110"
                           />
                         </div>

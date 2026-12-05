@@ -160,7 +160,7 @@ export function RevolverBowlCarousel({
                   </span>
                 </div>
                 <div className="relative w-20 h-20 rounded-full overflow-hidden border-2 border-gray-100 shadow-sm bg-white">
-                  <Image src={imgSrc} alt={bowl.name} fill className="object-cover" />
+                  <Image src={imgSrc} alt={bowl.name} fill sizes="(max-width: 640px) 220px, 320px" className="object-cover" />
                 </div>
               </div>
             </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -64,6 +64,7 @@ export default function AppOrdersPage() {
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
   const [downloadingUlid, setDownloadingUlid] = useState<string | null>(null);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   const handleDownloadBill = async (order: any) => {
     if (!token || downloadingUlid) return;
@@ -182,6 +183,22 @@ export default function AppOrdersPage() {
       window.removeEventListener("focus", onFocus);
     };
   }, [token, fetchOrdersPage]);
+
+  // Automatically load next page when scrolling near the bottom
+  useEffect(() => {
+    const el = loadMoreRef.current;
+    if (!el || !hasMore || loading || loadingMore || !token) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && !loadingMore && hasMore) {
+          void fetchOrdersPage(page + 1, "more");
+        }
+      },
+      { rootMargin: "200px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, loading, loadingMore, token, page, fetchOrdersPage]);
 
   const categoryOptions = useMemo(() => {
     const names = new Set<string>(dbCategories.map((c) => c.name));
@@ -363,13 +380,17 @@ export default function AppOrdersPage() {
             const st = String(o.status || "").toUpperCase();
             const isDelivered = st === "DELIVERED";
             const isCancelled = st === "CANCELLED";
+            const orderNum = String(o.order_number || "");
+            const displayOrderNum = orderNum.startsWith("#") ? orderNum : `#${orderNum}`;
             return (
               <div
                 key={o.ulid}
                 className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-black text-[#6C0EAD]">#{o.order_number}</span>
+                  <span className="text-xs font-black text-[#6C0EAD]">
+                    {displayOrderNum}
+                  </span>
                   <span
                     className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                       isDelivered
@@ -446,26 +467,18 @@ export default function AppOrdersPage() {
             );
           })}
 
-          {hasMore && (
-            <div className="pt-2 flex justify-center">
-              <button
-                type="button"
-                disabled={loadingMore}
-                onClick={() => {
-                  triggerHaptic("selection");
-                  void fetchOrdersPage(page + 1, "more");
-                }}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-[#6C0EAD] hover:bg-[#580B8E] text-white text-xs font-extrabold shadow-md cursor-pointer transition disabled:opacity-60"
-              >
-                {loadingMore && <BowlLoader className="w-4 h-4 text-white" />}
-                <span>
-                  {loadingMore
-                    ? "Loading more orders..."
-                    : `Load More Orders (${orders.length} of ${totalOrders})`}
-                </span>
-              </button>
-            </div>
-          )}
+          <div ref={loadMoreRef} className="pt-2 flex flex-col items-center justify-center min-h-[32px]">
+            {loadingMore ? (
+              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-purple-50 text-xs font-bold text-[#6C0EAD]">
+                <BowlLoader className="w-4 h-4 text-[#6C0EAD]" />
+                <span>Loading more orders...</span>
+              </div>
+            ) : !hasMore && orders.length > 0 ? (
+              <span className="text-[11px] font-semibold text-neutral-400">
+                Showing all {orders.length} of {totalOrders} orders
+              </span>
+            ) : null}
+          </div>
         </div>
       )}
 

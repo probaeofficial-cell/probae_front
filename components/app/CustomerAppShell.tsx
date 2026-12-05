@@ -104,7 +104,7 @@ export function CustomerAppShell({
     { label: "Menu", href: "/app/menu", Icon: Search },
     { label: "Cart", href: "/app/cart", Icon: Package, badge: totalCount },
     { label: "Orders", href: "/app/orders", Icon: Calendar },
-    { label: "Plans", href: "/onboarding", Icon: FileText },
+    { label: "Plans", href: "/app/plans", Icon: FileText },
   ];
 
   return (
