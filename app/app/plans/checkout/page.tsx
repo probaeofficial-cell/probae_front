@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
@@ -32,7 +32,7 @@ function getTomorrowIST(): string {
   return ist.toISOString().slice(0, 10);
 }
 
-export default function PlanCheckoutPage() {
+function PlanCheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const paramPlanUlid = searchParams.get("plan") || "";
@@ -628,5 +628,22 @@ export default function PlanCheckoutPage() {
         )}
       </div>
     </CustomerAppShell>
+  );
+}
+
+export default function PlanCheckoutPage() {
+  return (
+    <Suspense
+      fallback={
+        <CustomerAppShell>
+          <div className="py-20 flex flex-col items-center justify-center gap-3">
+            <BowlLoader className="w-10 h-10 text-[#6C0EAD]" />
+            <p className="text-xs font-bold text-neutral-500">Loading plan checkout...</p>
+          </div>
+        </CustomerAppShell>
+      }
+    >
+      <PlanCheckoutContent />
+    </Suspense>
   );
 }
