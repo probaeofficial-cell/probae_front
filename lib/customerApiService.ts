@@ -89,12 +89,20 @@ async function customerFetch<T>(
   try {
     const response = await fetch(url, config);
 
-    if (response.status === 401 && !hasRetried && headers.has("Authorization")) {
-      const newToken = await refreshCustomerAccessToken();
-      if (newToken) {
-        const retryHeaders = new Headers(options.headers || {});
-        retryHeaders.set("Authorization", `Bearer ${newToken}`);
-        return customerFetch<T>(endpoint, { ...options, headers: retryHeaders }, true);
+    if (response.status === 401 && headers.has("Authorization")) {
+      if (!hasRetried) {
+        const newToken = await refreshCustomerAccessToken();
+        if (newToken) {
+          const retryHeaders = new Headers(options.headers || {});
+          retryHeaders.set("Authorization", `Bearer ${newToken}`);
+          return customerFetch<T>(endpoint, { ...options, headers: retryHeaders }, true);
+        }
+      }
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("customer_token");
+        localStorage.removeItem("customer_refresh_token");
+        localStorage.removeItem("customer_phone");
+        window.dispatchEvent(new CustomEvent("customer-auth-changed"));
       }
     }
 

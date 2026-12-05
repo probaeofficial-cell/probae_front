@@ -57,6 +57,7 @@ export default function CustomerDetailPage() {
   const [customer, setCustomer] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isEditMode, setIsEditMode] = useState(false);
+  const [togglingUserStatus, setTogglingUserStatus] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
@@ -914,6 +915,81 @@ export default function CustomerDetailPage() {
                         <input type="email" value={formData.email} onChange={e => updateField("email", e.target.value)} placeholder="Optional" className="w-full bg-[#f8f5fb] border border-neutral-200 rounded-xl px-4 py-3 text-neutral-900 font-medium focus:outline-none focus:ring-2 focus:ring-[#6A0FAD]/20 focus:border-[#6A0FAD]" />
                       ) : (
                         <div className="px-4 py-3 bg-neutral-50 rounded-xl text-neutral-900 font-medium border border-transparent">{customer.email || "N/A"}</div>
+                      )}
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-bold text-neutral-500 uppercase tracking-wider mb-2">
+                        Login Account (User Details)
+                      </label>
+                      {customer.user_account ? (
+                        <div className="p-4 bg-[#FAF8FF] rounded-2xl border border-purple-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                          <div className="space-y-1 text-xs">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-black text-neutral-900 text-sm">
+                                @{customer.user_account.username}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                                  customer.user_account.is_active
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-red-100 text-red-700"
+                                }`}
+                              >
+                                {customer.user_account.is_active ? "Active" : "Inactive"}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white border border-purple-100 text-[#6A0FAD]">
+                                {customer.user_account.role}
+                              </span>
+                            </div>
+                            <p className="text-neutral-600">
+                              Login Email:{" "}
+                              <span className="font-semibold text-neutral-800">
+                                {customer.user_account.email || "—"}
+                              </span>
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={togglingUserStatus}
+                            onClick={async () => {
+                              try {
+                                setTogglingUserStatus(true);
+                                const res: any = await endpoints.customers.toggleUserStatus(customer.ulid);
+                                setCustomer((prev: any) =>
+                                  prev
+                                    ? {
+                                        ...prev,
+                                        user_account: {
+                                          ...prev.user_account,
+                                          is_active: Boolean(res?.is_active),
+                                        },
+                                      }
+                                    : prev
+                                );
+                              } catch (err) {
+                                console.error("Failed to toggle user status", err);
+                              } finally {
+                                setTogglingUserStatus(false);
+                              }
+                            }}
+                            className={`px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer disabled:opacity-50 shrink-0 ${
+                              customer.user_account.is_active
+                                ? "bg-red-50 text-red-700 border border-red-200 hover:bg-red-100"
+                                : "bg-emerald-600 text-white hover:bg-emerald-700"
+                            }`}
+                          >
+                            {togglingUserStatus
+                              ? "Updating..."
+                              : customer.user_account.is_active
+                              ? "Deactivate Account"
+                              : "Activate Account"}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="px-4 py-3 bg-neutral-50 rounded-xl text-neutral-500 text-xs font-medium border border-dashed border-neutral-200">
+                          No linked login user account yet.
+                        </div>
                       )}
                     </div>
                     <div className="sm:col-span-2">

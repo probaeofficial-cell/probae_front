@@ -30,7 +30,7 @@ export default function UsersListPage() {
     try {
       setLoading(true);
       const skip = (page - 1) * limit;
-      const res = await endpoints.adminUsers.list(skip, limit, search || undefined, staffOnly ? "staff" : undefined);
+      const res = await endpoints.adminUsers.list(skip, limit, search || undefined, staffOnly ? "staff" : "STAFF_AND_ADMIN");
       setData(res);
     } catch (e) {
       console.error(e);
@@ -86,7 +86,7 @@ export default function UsersListPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="text-xl font-bold text-neutral-900">Staff Management</h1><p className="text-sm text-neutral-500">Assign dynamic roles to STAFF accounts only.</p></div>
         <div className="flex rounded-xl border border-neutral-200 bg-white p-1">
-          <button type="button" onClick={() => { setStaffOnly(false); setPage(1); }} className={`rounded-lg px-4 py-2 text-sm font-semibold ${!staffOnly ? "bg-violet-100 text-violet-800" : "text-neutral-500 hover:bg-neutral-50"}`}>All users</button>
+          <button type="button" onClick={() => { setStaffOnly(false); setPage(1); }} className={`rounded-lg px-4 py-2 text-sm font-semibold ${!staffOnly ? "bg-violet-100 text-violet-800" : "text-neutral-500 hover:bg-neutral-50"}`}>Staff &amp; Admins</button>
           <button type="button" onClick={() => { setStaffOnly(true); setPage(1); }} className={`rounded-lg px-4 py-2 text-sm font-semibold ${staffOnly ? "bg-violet-100 text-violet-800" : "text-neutral-500 hover:bg-neutral-50"}`}>Staff roles ({data.total_staff})</button>
         </div>
       </div>
