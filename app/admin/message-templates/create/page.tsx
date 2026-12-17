@@ -23,6 +23,10 @@ function CreateTemplatePageInner() {
     template_type: initialType,
     channel: initialChannel,
     content: "Hi {{customer_name}},\n\nYour {{meal_slot}} bowl ({{bowl_name}}) is delivered!\n\nMacros: {{calories}} kcal\nToday's Total: {{total_calories_today}} kcal",
+    meta_template_name: "",
+    meta_language_code: "en_US",
+    meta_param_keys_text: "",
+    meta_has_url_button: false,
     is_active: true
   });
   
@@ -56,6 +60,10 @@ function CreateTemplatePageInner() {
         ...prev,
         name: existing.name,
         content: existing.content,
+        meta_template_name: existing.meta_template_name || "",
+        meta_language_code: existing.meta_language_code || "en_US",
+        meta_param_keys_text: Array.isArray(existing.meta_param_keys) ? existing.meta_param_keys.join(", ") : "",
+        meta_has_url_button: Boolean(existing.meta_has_url_button),
         is_active: existing.is_active
       }));
     } else {
@@ -64,6 +72,10 @@ function CreateTemplatePageInner() {
         ...prev,
         name: "",
         content: "",
+        meta_template_name: "",
+        meta_language_code: "en_US",
+        meta_param_keys_text: "",
+        meta_has_url_button: false,
       }));
     }
   }, [formData.template_type, formData.channel, allTemplates]);
@@ -100,6 +112,7 @@ function CreateTemplatePageInner() {
       "bowls_pending": "19",
       "bowl_progress": "5 of 24",
       "bowl_count": "5/24",
+      "otp": "482910",
     };
 
     for (const [key, val] of Object.entries(dummyData)) {
@@ -108,14 +121,34 @@ function CreateTemplatePageInner() {
     return preview;
   };
 
+  const autoFillMetaParamsFromContent = () => {
+    const matches = Array.from(formData.content.matchAll(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g)).map(m => m[1]);
+    setFormData(prev => ({ ...prev, meta_param_keys_text: matches.join(", ") }));
+  };
+
   const handleSave = async () => {
     if (!formData.name || !formData.content) return alert("Fill required fields");
     setIsSaving(true);
     try {
+      const metaParamKeys = formData.meta_param_keys_text
+        .split(",")
+        .map(s => s.trim())
+        .filter(Boolean);
+      const payload = {
+        name: formData.name,
+        template_type: formData.template_type,
+        channel: formData.channel,
+        content: formData.content,
+        meta_template_name: formData.channel === "WHATSAPP" ? (formData.meta_template_name.trim() || null) : null,
+        meta_language_code: formData.channel === "WHATSAPP" ? (formData.meta_language_code.trim() || "en_US") : "en_US",
+        meta_param_keys: formData.channel === "WHATSAPP" ? (metaParamKeys.length > 0 ? metaParamKeys : null) : null,
+        meta_has_url_button: formData.channel === "WHATSAPP" ? Boolean(formData.meta_has_url_button) : false,
+        is_active: formData.is_active,
+      };
       if (existingUlid) {
-        await endpoints.messageTemplates.update(existingUlid, formData);
+        await endpoints.messageTemplates.update(existingUlid, payload);
       } else {
-        await endpoints.messageTemplates.create(formData);
+        await endpoints.messageTemplates.create(payload);
       }
       router.push("/admin/message-templates");
     } catch (e: any) {
@@ -206,6 +239,69 @@ function CreateTemplatePageInner() {
                     className="w-full px-4 py-2.5 bg-white text-neutral-900 border border-neutral-300 rounded-xl outline-none focus:ring-2 focus:ring-[#6A0FAD] resize-y"
                   ></textarea>
                 </div>
+
+                {formData.channel === "WHATSAPP" && (
+                  <div className="mt-5 pt-5 border-t border-neutral-200 space-y-4">
+                    <div>
+                      <h4 className="text-sm font-black text-neutral-800">Meta Cloud API Template Mapping (Optional)</h4>
+                      <p className="text-xs text-neutral-500 mt-0.5">
+                        Link an approved Meta Utility template so automated messages deliver outside the 24h window. Leave blank for free-form text.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-bold text-neutral-700 mb-1">Meta Template Name</label>
+                        <input
+                          type="text"
+                          value={formData.meta_template_name}
+                          onChange={e => setFormData({...formData, meta_template_name: e.target.value})}
+                          placeholder="e.g. probae_plan_order_delivered"
+                          className="w-full px-3.5 py-2 bg-white text-neutral-900 border border-neutral-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#6A0FAD]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-neutral-700 mb-1">Language Code</label>
+                        <input
+                          type="text"
+                          value={formData.meta_language_code}
+                          onChange={e => setFormData({...formData, meta_language_code: e.target.value})}
+                          placeholder="en_US"
+                          className="w-full px-3.5 py-2 bg-white text-neutral-900 border border-neutral-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#6A0FAD]"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-bold text-neutral-700">
+                          Meta Positional Variables (&#123;&#123;1&#125;&#125;, &#123;&#123;2&#125;&#125;, ... in order)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={autoFillMetaParamsFromContent}
+                          className="text-xs font-bold text-[#6A0FAD] hover:underline"
+                        >
+                          Auto-fill from Content
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        value={formData.meta_param_keys_text}
+                        onChange={e => setFormData({...formData, meta_param_keys_text: e.target.value})}
+                        placeholder="customer_name, meal_slot, order_number, bowl_name, bowl_progress, bowls_remaining"
+                        className="w-full px-3.5 py-2 bg-white text-neutral-900 border border-neutral-300 rounded-xl text-sm font-mono outline-none focus:ring-2 focus:ring-[#6A0FAD]"
+                      />
+                    </div>
+                    <label className="flex items-center gap-2.5 text-xs font-bold text-neutral-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={formData.meta_has_url_button}
+                        onChange={e => setFormData({...formData, meta_has_url_button: e.target.checked})}
+                        className="w-4 h-4 rounded border-neutral-300 text-[#6A0FAD] focus:ring-[#6A0FAD]"
+                      />
+                      <span>Includes Copy Code / URL button (check this for Authentication OTP templates with Copy code)</span>
+                    </label>
+                  </div>
+                )}
               </div>
               
               <div>
