@@ -36,6 +36,7 @@ import { createBowlsApi } from "./api/sections/bowls";
 import { createPublicApi } from "./api/sections/public";
 import { createEnquiriesApi } from "./api/sections/enquiries";
 import { createBadgesApi } from "./api/sections/badges";
+import { createBusinessReportsApi } from "./api/sections/businessReports";
 
 // ─── Base URL ────────────────────────────────────────────────────────────────
 // Read the backend base URL from environment variables.
@@ -376,6 +377,7 @@ export const endpoints = {
   public: createPublicApi(api),
   enquiries: createEnquiriesApi(api),
   badges: createBadgesApi(api),
+  businessReports: createBusinessReportsApi(api),
   coupons: {
     list: () => api.get<any>("/admin/coupons/"),
     create: (payload: any) => api.post<any>("/admin/coupons/", payload),
