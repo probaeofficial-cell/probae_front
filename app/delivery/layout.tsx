@@ -11,24 +11,34 @@ export default function DeliveryLayout({ children }: { children: React.ReactNode
   const router = useRouter();
   const { user, isLoading } = useAuth();
   
-  const isLoginPage = pathname === "/delivery/login";
+  const isLoginPage = pathname === "/delivery/login" || pathname === "/delivery/login/";
 
   useEffect(() => {
     if (isLoading) return;
 
+    const redirectWithFallback = (targetPath: string) => {
+      router.replace(targetPath);
+      const timer = setTimeout(() => {
+        if (typeof window !== "undefined" && window.location.pathname !== targetPath) {
+          window.location.replace(targetPath);
+        }
+      }, 800);
+      return () => clearTimeout(timer);
+    };
+
     if (isLoginPage) {
       if (user) {
         if (user.role?.toLowerCase() === "delivery") {
-          router.push("/delivery");
+          return redirectWithFallback("/delivery");
         } else {
-          router.push("/admin/dashboard");
+          return redirectWithFallback("/admin/dashboard");
         }
       }
     } else {
       if (!user) {
-        router.push("/delivery/login");
+        return redirectWithFallback("/delivery/login");
       } else if (user.role?.toLowerCase() !== "delivery") {
-        router.push("/admin/dashboard");
+        return redirectWithFallback("/admin/dashboard");
       }
     }
   }, [isLoginPage, isLoading, user, router]);

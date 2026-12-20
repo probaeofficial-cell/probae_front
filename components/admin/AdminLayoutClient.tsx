@@ -13,7 +13,7 @@ export function AdminLayoutClient({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { user, isLoading, permissionsLoaded, hasPermission } = useAuth();
 
-  const isLoginPage = pathname === "/admin/login";
+  const isLoginPage = pathname === "/admin/login" || pathname === "/admin/login/";
   const planPermission = getPlanPermissionForPath(pathname);
   const isStaff = user?.role?.toUpperCase() === "STAFF";
   const inventoryRouteDenied = isStaff && pathname.startsWith("/admin/raw-materials/") && !hasPermission(PERMISSIONS.inventory.read);
@@ -21,30 +21,34 @@ export function AdminLayoutClient({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isLoading) return;
 
+    const redirectWithFallback = (targetPath: string) => {
+      router.replace(targetPath);
+      const timer = setTimeout(() => {
+        if (typeof window !== "undefined" && window.location.pathname !== targetPath) {
+          window.location.replace(targetPath);
+        }
+      }, 800);
+      return () => clearTimeout(timer);
+    };
+
     if (isLoginPage) {
       if (user) {
         if (user.role?.toLowerCase() === "delivery") {
-          router.replace("/delivery");
+          return redirectWithFallback("/delivery");
         } else {
-          router.replace("/admin");
+          return redirectWithFallback("/admin");
         }
       }
     } else if (!user) {
-      router.replace("/admin/login");
-      const fallbackTimer = setTimeout(() => {
-        if (typeof window !== "undefined" && !window.location.pathname.startsWith("/admin/login")) {
-          window.location.replace("/admin/login");
-        }
-      }, 2500);
-      return () => clearTimeout(fallbackTimer);
+      return redirectWithFallback("/admin/login");
     } else if (user.role?.toLowerCase() === "delivery") {
-      router.push("/delivery");
+      return redirectWithFallback("/delivery");
     } else if (user.role?.toUpperCase() === "STAFF" && pathname === "/admin/dashboard" && permissionsLoaded) {
-      router.replace(getAdminLandingPath("STAFF", hasPermission));
+      return redirectWithFallback(getAdminLandingPath("STAFF", hasPermission));
     } else if (isStaff && planPermission && permissionsLoaded && !hasPermission(planPermission)) {
-      router.replace(getAdminLandingPath("STAFF", hasPermission));
+      return redirectWithFallback(getAdminLandingPath("STAFF", hasPermission));
     } else if (inventoryRouteDenied && permissionsLoaded) {
-      router.replace(getAdminLandingPath("STAFF", hasPermission));
+      return redirectWithFallback(getAdminLandingPath("STAFF", hasPermission));
     }
   }, [isLoginPage, isLoading, user, router, pathname, permissionsLoaded, hasPermission, isStaff, planPermission, inventoryRouteDenied]);
 

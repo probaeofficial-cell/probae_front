@@ -13,7 +13,14 @@ export default function AdminPage() {
   useEffect(() => {
     if (!user || isLoading) return;
     if (user.role?.toUpperCase() === "ADMIN" || permissionsLoaded) {
-      router.replace(getAdminLandingPath(user.role?.toUpperCase() ?? null, hasPermission));
+      const targetPath = getAdminLandingPath(user.role?.toUpperCase() ?? null, hasPermission);
+      router.replace(targetPath);
+      const timer = setTimeout(() => {
+        if (typeof window !== "undefined" && window.location.pathname !== targetPath) {
+          window.location.replace(targetPath);
+        }
+      }, 800);
+      return () => clearTimeout(timer);
     }
   }, [hasPermission, isLoading, permissionsLoaded, router, user]);
 
